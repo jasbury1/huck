@@ -38,6 +38,11 @@ struct FormattedTextView: View {
                 VStack(alignment: .leading, spacing: Self.blockSpacing) {
                     blocks(of: formatted)
                 }
+                // Unclamped, every block takes its full height. Without this a
+                // row can offer a wrapped block a shade less height than its
+                // text needs — measured at one width, laid out at another — and
+                // the text truncates its last line with an ellipsis.
+                .fixedSize(horizontal: false, vertical: true)
             }
         } else {
             Text(formatted.attributedString(formatsCode: formatsCode))
