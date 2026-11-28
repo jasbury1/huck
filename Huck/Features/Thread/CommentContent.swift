@@ -356,7 +356,7 @@ extension View {
     /// Offers a comment's options on a touch and hold of the whole comment —
     /// the same items as its `CommentOptionsMenu`, styled the same way.
     /// Leaving `items` empty leaves the menu off.
-    func commentContextMenu<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+    func commentContextMenu(@ViewBuilder _ items: () -> some View) -> some View {
         contextMenu {
             items()
                 // Icons match their text, not the app's orange tint.

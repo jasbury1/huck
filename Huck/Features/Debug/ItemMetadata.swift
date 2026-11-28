@@ -47,9 +47,12 @@ extension ItemMetadata {
             Field(name: "score", value: String(story.score)),
             Field(name: "descendants", value: String(story.commentCount)),
             Field(name: "url", value: story.url?.absoluteString ?? Self.none),
-            Field(name: "pollOptionIDs", value: story.isPoll
-                ? story.pollOptionIDs.map(String.init).joined(separator: ", ")
-                : Self.none),
+            Field(
+                name: "pollOptionIDs",
+                value: story.isPoll
+                    ? story.pollOptionIDs.map(String.init).joined(separator: ", ")
+                    : Self.none
+            ),
             Field(name: "text", value: story.text ?? Self.none),
         ]
     }
@@ -120,9 +123,12 @@ private struct MetadataInspectionModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.showMetadata, DebugMode.isAvailable
-                ? ShowMetadataAction { shown = $0 }
-                : nil)
+            .environment(
+                \.showMetadata,
+                DebugMode.isAvailable
+                    ? ShowMetadataAction { shown = $0 }
+                    : nil
+            )
             .sheet(item: $shown) { metadata in
                 MetadataSheet(metadata: metadata)
             }
