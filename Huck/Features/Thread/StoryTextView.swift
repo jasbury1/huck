@@ -86,7 +86,6 @@ struct CommentCellView: View {
                 ),
                 // A collapsed row shrinks to its header alone.
                 text: isCollapsed ? nil : commentData.text,
-                isTextSelectable: true,
                 path: $path,
                 // Guarded rather than a toggle: a collapsed row is expanded by
                 // the tap handler on the whole cell, which stays live while
@@ -125,48 +124,60 @@ struct CommentCellView: View {
             // Padding lives inside the text column so the rails stay full-height.
             .padding(.top, 8)
         }
+        // A collapsed row is a summary and offers no options; an empty menu
+        // leaves the touch and hold to the row's tap, which expands it.
+        .commentContextMenu {
+            if !isCollapsed {
+                optionsMenuItems
+            }
+        }
     }
 
-    /// The comment's own options. The collapse actions are what a thread adds
-    /// to the set a lone comment offers (see `UserCommentRow`).
     private var optionsMenu: some View {
-        CommentOptionsMenu {
-            CopyCommentTextButton(text: commentData.text)
-            CommentLinkButtons(url: commentData.hackerNewsURL)
+        CommentOptionsMenu { optionsMenuItems }
+    }
+
+    /// The comment's own options, behind its ellipsis and on a touch and hold.
+    /// The collapse actions are what a thread adds to the set a lone comment
+    /// offers (see `UserCommentRow`).
+    @ViewBuilder
+    private var optionsMenuItems: some View {
+        CopyCommentTextButton(text: commentData.text)
+        SelectTextMenuButton(author: commentData.author, text: commentData.text)
+        CommentLinkButtons(url: commentData.hackerNewsURL)
+        Button {
+            onCollapse()
+        } label: {
+            Label("Collapse", systemImage: "chevron.up")
+        }
+        // Only a reply has a chain above it to fold; on a top-level comment
+        // this would do exactly what Collapse does.
+        if commentData.nestingLevel > 0 {
             Button {
-                onCollapse()
+                onCollapseThread()
             } label: {
-                Label("Collapse", systemImage: "chevron.up")
+                Label("Collapse Thread", systemImage: "arrow.up.to.line")
             }
-            // Only a reply has a chain above it to fold; on a top-level comment
-            // this would do exactly what Collapse does.
-            if commentData.nestingLevel > 0 {
-                Button {
-                    onCollapseThread()
-                } label: {
-                    Label("Collapse Thread", systemImage: "arrow.up.to.line")
-                }
+        }
+        // Someone else's comment can be reported, or its author blocked.
+        if let itemID = commentData.itemID, commentData.author != session.username {
+            Divider()
+            FlagMenuButton(target: .comment(itemID), author: commentData.author)
+            BlockUserMenuButton(username: commentData.author)
+        }
+        if isDeletable {
+            Divider()
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
-            // Someone else's comment can be reported, or its author blocked.
-            if let itemID = commentData.itemID, commentData.author != session.username {
-                Divider()
-                FlagMenuButton(target: .comment(itemID), author: commentData.author)
-                BlockUserMenuButton(username: commentData.author)
-            }
-            if isDeletable {
-                Divider()
-                Button(role: .destructive) {
-                    onDelete()
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                // The menu tints its icons primary, and the role colors only
-                // the text, so the icon is tinted red to match.
-                .tint(.red)
-            }
-            Section {
-                ShowMetadataMenuButton(metadata: ItemMetadata(comment: commentData))
-            }
+            // The menu tints its icons primary, and the role colors only
+            // the text, so the icon is tinted red to match.
+            .tint(.red)
+        }
+        Section {
+            ShowMetadataMenuButton(metadata: ItemMetadata(comment: commentData))
         }
     }
 }
