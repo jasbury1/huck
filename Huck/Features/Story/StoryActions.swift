@@ -146,8 +146,9 @@ private struct StoryActionsModifier: ViewModifier {
 extension View {
     /// Enables `@Environment(\.upvote)`, `@Environment(\.favorite)`,
     /// `@Environment(\.addToCollection)`, `@Environment(\.composeNewPost)`,
-    /// `@Environment(\.requireLogin)`, `@Environment(\.flag)`, and
-    /// `@Environment(\.blockUser)` for
+    /// `@Environment(\.requireLogin)`, `@Environment(\.flag)`,
+    /// `@Environment(\.blockUser)`, and (in debug builds)
+    /// `@Environment(\.showMetadata)` for
     /// this view's subtree, routing taps through
     /// the interaction store and presenting login when signed out. Apply it once
     /// per navigation stack, above the story views that show these actions.
@@ -155,5 +156,6 @@ extension View {
         // Moderation sits inside, so it reads the login gate set outside it.
         modifier(ModerationModifier())
             .modifier(StoryActionsModifier())
+            .metadataInspectionEnabled()
     }
 }

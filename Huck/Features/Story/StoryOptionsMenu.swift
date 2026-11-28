@@ -67,5 +67,8 @@ struct StoryOptions: View {
             FlagMenuButton(target: .story(story.id), author: story.by)
             BlockUserMenuButton(username: story.by)
         }
+        Section {
+            ShowMetadataMenuButton(metadata: ItemMetadata(story: story))
+        }
     }
 }

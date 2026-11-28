@@ -164,6 +164,9 @@ struct CommentCellView: View {
                 // the text, so the icon is tinted red to match.
                 .tint(.red)
             }
+            Section {
+                ShowMetadataMenuButton(metadata: ItemMetadata(comment: commentData))
+            }
         }
     }
 }

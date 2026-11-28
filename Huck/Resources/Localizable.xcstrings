@@ -223,6 +223,9 @@
     "Composer size" : {
 
     },
+    "Copy All" : {
+
+    },
     "Copy HN Link" : {
 
     },
@@ -678,6 +681,9 @@
 
     },
     "Show HN" : {
+
+    },
+    "Show Metadata" : {
 
     },
     "Show password" : {
