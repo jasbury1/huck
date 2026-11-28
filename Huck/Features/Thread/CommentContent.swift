@@ -102,11 +102,6 @@ struct CommentContent<Accessory: View>: View {
     /// the lists that already draw their own between rows.
     var showsDivider = true
 
-    /// Whether the text can be selected — touch and hold, then drag the
-    /// handles — to copy part of it. On in a thread, where a comment is read
-    /// in full; off in the lists, where the whole row is a tap target.
-    var isTextSelectable = false
-
     @Binding var path: NavigationPath
 
     /// Tapping the header's empty space — the gap after the name, and the
@@ -131,17 +126,14 @@ struct CommentContent<Accessory: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
+    // Not selectable in place: rows swipe, and a selection handle dragged
+    // sideways would be taken for a swipe. Part of a comment is selected from
+    // its own sheet instead — see `SelectTextMenuButton`.
     private func commentText(_ text: String) -> some View {
-        let formatted = FormattedTextView(text: text, lineLimit: lineLimit)
+        FormattedTextView(text: text, lineLimit: lineLimit)
             .font(.callout)
             // Links take the tint, which is primary outside content.
             .tint(.orange)
-        if isTextSelectable {
-            formatted.textSelection(.enabled)
-        } else {
-            formatted
-        }
     }
 
     @ViewBuilder
@@ -293,13 +285,6 @@ struct CommentScoreLabel: View {
     }
 }
 
-/// The ellipsis a comment's options hang from — a plain dropdown anchored to
-/// the trailing edge of the header, which is the conventional affordance for a
-/// per-row control.
-///
-/// Shared so the affordance is identical wherever a comment appears; only the
-/// contents differ, since a thread comment can be collapsed and a standalone
-/// one can't.
 /// Copies a comment's whole text, as it reads — see `FormattedText.plainText`.
 /// The first item in every comment's options menu.
 struct CopyCommentTextButton: View {
@@ -314,6 +299,34 @@ struct CopyCommentTextButton: View {
     }
 }
 
+/// Copies or shares a comment's permalink. Shows nothing for a comment the
+/// reader posted seconds ago, which has no id — so no permalink — until it
+/// has one.
+struct CommentLinkButtons: View {
+    let url: URL?
+
+    var body: some View {
+        if let url {
+            Button {
+                UIPasteboard.general.url = url
+            } label: {
+                Label("Copy Link", systemImage: "link")
+            }
+            ShareLink(item: url) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+        }
+    }
+}
+
+/// The ellipsis a comment's options hang from — a plain dropdown anchored to
+/// the trailing edge of the header, which is the conventional affordance for a
+/// per-row control. The same options are offered on a touch and hold of the
+/// whole comment, as a story's are in the feed — see `commentContextMenu(_:)`.
+///
+/// Shared so the affordance is identical wherever a comment appears; only the
+/// contents differ, since a thread comment can be collapsed and a standalone
+/// one can't.
 struct CommentOptionsMenu<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
@@ -336,6 +349,19 @@ struct CommentOptionsMenu<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension View {
+    /// Offers a comment's options on a touch and hold of the whole comment —
+    /// the same items as its `CommentOptionsMenu`, styled the same way.
+    /// Leaving `items` empty leaves the menu off.
+    func commentContextMenu(@ViewBuilder _ items: () -> some View) -> some View {
+        contextMenu {
+            items()
+                // Icons match their text, not the app's orange tint.
+                .tint(.primary)
+        }
     }
 }
 

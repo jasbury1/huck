@@ -1,86 +1,67 @@
-# Huck
+<p align="center">
+  <img src="docs/images/huck-icon.png" alt="Huck app icon" width="128" height="128">
+</p>
 
-A Hacker News client for iPhone and iPad, built with SwiftUI.
+<h1 align="center">Huck</h1>
 
-Huck reads stories and comments through the Algolia and official Firebase Hacker News APIs. For what those APIs don't offer (signing in, voting, favoriting, commenting, submitting), it talks to `news.ycombinator.com` directly.
+<p align="center">
+  A fast, native Hacker News client for iPhone and iPad.
+</p>
 
-Named after my family's dog, Huck.
+<p align="center">
+  <a href="https://github.com/jasbury1/huck/actions/workflows/ci.yml"><img src="https://github.com/jasbury1/huck/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <!-- Swap for the public TestFlight link once beta testing opens. -->
+  <img src="https://img.shields.io/badge/TestFlight-coming%20soon-0D96F6?logo=apple&logoColor=white" alt="TestFlight: coming soon">
+  <img src="https://img.shields.io/badge/iOS-27.1%2B-000000?logo=apple&logoColor=white" alt="iOS 27.1+">
+  <img src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white" alt="Swift 6">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License: GPLv3"></a>
+</p>
 
-## Requirements
+---
 
-- Xcode 27.2 (pinned in [`.xcode-version`](.xcode-version))
-- iOS 27.1 or later
-- [Homebrew](https://brew.sh), for the lint and format tools
+Huck is a Hacker News reader made to feel at home on iOS. It's built entirely in SwiftUI, follows Apple's design conventions, and stays quick even in threads with thousands of comments.
 
-## Getting started
+It's named after my family's dog.
+
+## Features
+
+- **Every feed.** Top, New, Best, Ask HN, Show HN, and Jobs.
+- **Readable threads.** Nested comments you can collapse and sort, inline polls, and formatting for code blocks and quotes. New accounts are highlighted so you can spot them at a glance.
+- **Your HN account.** Sign in to upvote, favorite, flag, comment, and submit stories.
+- **Search.** Look up stories, comments, polls, Ask HN, Show HN, and users, and filter by author, date, or comment count.
+- **Collections.** Save stories into your own collections, synced across your devices with iCloud. There's also a built-in *Trending repos* collection of the GitHub projects HN is talking about right now.
+- **Your feed, your rules.** Hide stories you've read, hide individual stories, or block users entirely.
+- **Made for iPhone and iPad.** Split view on iPad, light and dark mode, and an in-app browser for links.
+- **Private.** No accounts, analytics, ads, or tracking. See the [privacy policy](PRIVACY.md).
+
+> Screenshots coming soon.
+
+## Download
+
+Huck isn't on the App Store yet. A public TestFlight beta is on the way, and this page will link to it when it opens. Until then, you can [build it yourself](#building).
+
+## Contributing
+
+Bug reports, feature ideas, and pull requests are all welcome.
+
+- **Found a bug or have an idea?** [Open an issue](https://github.com/jasbury1/huck/issues). For bugs, include your device, your iOS version, and the steps to reproduce.
+- **Want to write code?** Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up. For anything bigger than a small fix, open an issue first so we can agree on the approach before you put time into it.
+
+## Building
+
+You'll need Xcode 27.2 and [Homebrew](https://brew.sh).
 
 ```sh
 git clone https://github.com/jasbury1/huck.git
 cd huck
-make bootstrap      # installs SwiftFormat, SwiftLint, xcbeautify; creates Config/Local.xcconfig
+make bootstrap
 open Huck.xcodeproj
 ```
 
-Then run the **Huck** scheme. `make help` lists the command-line equivalents.
-
-## Configuration
-
-Build settings live in [`Config/`](Config/), not in the project file:
-
-| File | Applies to |
-|---|---|
-| `Base.xcconfig` | Every target: signing team, deployment target, Swift settings |
-| `App.xcconfig` | The app: bundle ID, version, Info.plist keys, feature switches |
-| `Debug.xcconfig` / `Release.xcconfig` | The app, per configuration |
-| `HuckTests.xcconfig` / `HuckUITests.xcconfig` | The test targets |
-| `Local.xcconfig` | You alone (git ignores it). Overrides everything above. |
-
-Feature switches such as iCloud sync and a hard posting kill switch are explained in `App.xcconfig`, and copied (commented out) in `Local.xcconfig.example`. Swift reads them only through `BuildConfiguration`.
-
-## Project layout
-
-```
-Huck/
-├── App/            Entry point, root view, sign-in session, build configuration
-├── Features/       One folder per feature: Feed, Story, Thread, Compose,
-│                   Account, Search, Collections, Settings, Debug
-├── Components/     Reusable views shared across features
-├── Networking/     The HackerNewsAPI facade, its services and caches, domain models
-├── Stores/         App-wide state that persists: interactions, recently viewed
-├── Formatting/     Turning HN's HTML, dates, and counts into display text
-├── Common/         Generic building blocks: LRUCache, MinHeap, AsyncSemaphore
-├── Resources/      Assets, app icon, string catalog, privacy manifest
-└── Preview Content/  Assets for SwiftUI previews only
-HuckTests/          Unit tests (Swift Testing), mirroring Huck/
-HuckUITests/        UI tests (XCTest)
-Config/             xcconfig files and entitlements
-docs/               Architecture notes, decision records, proposals
-```
-
-Each feature folder holds that feature's views and the models only it uses. Code shared by two or more features moves to `Components/`, `Stores/`, or `Formatting/`.
-
-## Architecture
-
-- **The rest of the app talks to Hacker News only through `HackerNewsAPI`.** It picks Algolia (history, whole threads, search), Firebase (live rankings), or `news.ycombinator.com` (anything that writes), and caches behind its facade. See [`Huck/Networking/README.md`](Huck/Networking/README.md).
-- **Swift 6 language mode, main actor by default.** Types that do background work opt out with `nonisolated` or are `actor`s.
-- **Observation (`@Observable`) throughout**, with one owner per piece of state. See [decision 0001](docs/decisions/0001-story-state-ownership.md).
-
-More in [`docs/`](docs/).
-
-## Testing and linting
-
-```sh
-make test       # unit tests
-make test-ui    # UI tests (offline, over recorded fixtures)
-make lint       # SwiftFormat + SwiftLint checks, as CI runs them
-make format     # fix what can be fixed automatically
-```
-
-## CI and releases
-
-- **GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) lints and runs the unit and UI tests on every pull request and on every push to `main`. The UI tests replay recorded responses, so CI never touches Hacker News; re-record them with `make record-fixtures`.
-- **Xcode Cloud** builds archives for TestFlight and the App Store. Its workflows are configured in App Store Connect; the repository's hook scripts are in [`ci_scripts/`](ci_scripts/). Xcode Cloud sets the build number, so bump only `MARKETING_VERSION` in `App.xcconfig` for a release.
+Then run the **Huck** scheme. [CONTRIBUTING.md](CONTRIBUTING.md) covers configuration, tests, and how the project is laid out.
 
 ## License
 
-Huck is free software, licensed under the [GNU General Public License v3.0](LICENSE).
+Huck is free software, released under the [GNU General Public License v3.0](LICENSE).
+
+Huck is an independent project and isn't affiliated with Y Combinator or Hacker News.

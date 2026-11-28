@@ -223,6 +223,9 @@
     "Composer size" : {
 
     },
+    "Copy All" : {
+
+    },
     "Copy HN Link" : {
 
     },
@@ -659,7 +662,13 @@
     "Search Hacker News" : {
 
     },
+    "Select Text" : {
+
+    },
     "Settings" : {
+
+    },
+    "Share" : {
 
     },
     "Share Profile" : {
@@ -675,6 +684,9 @@
 
     },
     "Show HN" : {
+
+    },
+    "Show Metadata" : {
 
     },
     "Show password" : {

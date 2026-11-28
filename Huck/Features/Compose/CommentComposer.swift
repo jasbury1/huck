@@ -362,9 +362,9 @@ struct CommentComposer: View {
             }
         }
         .padding(.horizontal, 16)
-        // While expanded the top row carries the discard button's own 44pt tap
-        // target, which is inset enough on its own.
-        .padding(.top, state == .expanded ? 0 : 8)
+        // A little more room above the expanded box's glass circles, so they
+        // sit clear of its rounded top edge.
+        .padding(.top, state == .expanded ? 12 : 8)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity)
         // The glass is drawn on a shape behind the box rather than applied to
@@ -433,75 +433,80 @@ struct CommentComposer: View {
         .transition(.opacity)
     }
 
-    /// The text box's top row. While expanded the box spans the full width, so
-    /// the discard "X" rides along the top edge, balanced by a shrink button on
-    /// the leading edge that keeps the grabber centred under the finger.
+    /// The text box's top row. While expanded the box spans the full width,
+    /// so the shrink and discard controls ride along its top edge — together
+    /// in the trailing corner, within reach of the hand holding the phone,
+    /// where the compact box keeps its own. An empty slot of the same width on
+    /// the leading edge keeps the grabber centred.
     private var topRow: some View {
         // One HStack for every size, so the grabber — and the drag gesture that
         // drives the whole ladder — keeps its identity as the buttons come and go.
         HStack(spacing: 0) {
             if state == .expanded {
-                shrinkButton
+                Color.clear
+                    .frame(width: Self.expandedControlsWidth, height: 1)
             }
             grabber
             if state == .expanded {
-                discardButton
+                expandedControls
             }
         }
     }
 
-    /// The expanded box's way back to the everyday size — the counterpart to
-    /// `expandButton`, and a tappable alternative to swiping the grabber down.
-    /// Plain like `discardButton`, since it also sits on the text box's glass.
-    private var shrinkButton: some View {
-        Button {
-            move(to: .normal)
-        } label: {
-            Image(systemName: "arrow.down.right.and.arrow.up.left")
-                .font(.subheadline.weight(.semibold))
-                .frame(width: 44, height: 44)
-                // A plain button only hit-tests what it draws; without this
-                // the tap target would shrink to the glyph itself.
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .accessibilityLabel("Shrink composer")
+    /// The expanded box's controls' size: smaller than the circles beside the
+    /// compact box, as they sit inside the box rather than standing apart.
+    private static let expandedControlSize: CGFloat = 40
+    private static let expandedControlSpacing: CGFloat = 8
+    private static var expandedControlsWidth: CGFloat {
+        expandedControlSize * 2 + expandedControlSpacing
     }
 
-    /// The expanded box's own discard control. Same "X" as the glass circle it
-    /// replaces, but plain: it already sits on the text box's glass.
-    private var discardButton: some View {
-        Button {
-            move(to: .cancelled)
-        } label: {
-            Image(systemName: "xmark")
+    /// Shrink and discard, as glass circles like the compact box's expand and
+    /// "X", sharing a container so their glass blends where they meet.
+    private var expandedControls: some View {
+        GlassEffectContainer(spacing: Self.expandedControlSpacing) {
+            HStack(spacing: Self.expandedControlSpacing) {
+                // The expanded box's way back to the everyday size — the
+                // counterpart to `expandButton`, and a tappable alternative to
+                // swiping the grabber down.
+                glassCircle("arrow.down.right.and.arrow.up.left", size: Self.expandedControlSize) {
+                    move(to: .normal)
+                }
+                .accessibilityLabel("Shrink composer")
+                glassCircle("xmark", size: Self.expandedControlSize) {
+                    move(to: .cancelled)
+                }
+                .accessibilityLabel("Discard comment")
+            }
+        }
+        .transition(.opacity)
+    }
+
+    /// A round Liquid Glass button showing a symbol — the style of every
+    /// control on the composer's edge.
+    private func glassCircle(
+        _ systemImage: String,
+        size: CGFloat = 44,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
                 .font(.subheadline.weight(.semibold))
-                .frame(width: 44, height: 44)
-                // As with `shrinkButton`: keep the full 44pt target.
-                .contentShape(Rectangle())
+                .frame(width: size, height: size)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .accessibilityLabel("Discard comment")
+        .glassEffect(.regular.interactive(), in: .circle)
     }
 
     /// A separate glass circle that abandons the draft outright, mirroring the
     /// App Store search field's trailing "X". Shown while the box is compact,
-    /// beneath `expandButton`; once expanded, `discardButton` takes over inside
-    /// the box.
+    /// beneath `expandButton`; once expanded, `expandedControls` takes over
+    /// inside the box. Smaller than the compose button so it reads as
+    /// secondary to the text box, but still the 44pt minimum tap target.
     private var cancelButton: some View {
-        Button {
+        glassCircle("xmark") {
             move(to: .cancelled)
-        } label: {
-            Image(systemName: "xmark")
-                .font(.subheadline.weight(.semibold))
-                // Smaller than the compose button so it reads as secondary to
-                // the text box, but still the 44pt minimum tap target.
-                .frame(width: 44, height: 44)
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
         .glassEffectID("cancel", in: namespace)
         .accessibilityLabel("Discard comment")
     }
@@ -510,15 +515,9 @@ struct CommentComposer: View {
     /// a tappable alternative to swiping the grabber up. Shown alongside the
     /// "X", so it steps aside too once the box is expanded.
     private var expandButton: some View {
-        Button {
+        glassCircle("arrow.up.left.and.arrow.down.right") {
             move(to: .expanded)
-        } label: {
-            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                .font(.subheadline.weight(.semibold))
-                .frame(width: 44, height: 44)
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
         .glassEffectID("expand", in: namespace)
         .accessibilityLabel("Expand composer")
     }

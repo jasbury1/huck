@@ -42,6 +42,10 @@ struct StoryOptions: View {
                     Label("Copy Link", systemImage: "link")
                 }
             }
+            // The discussion, like the paperplane on the story's row.
+            ShareLink(item: story.hackerNewsURL) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
         }
         Section {
             Button {
@@ -62,6 +66,9 @@ struct StoryOptions: View {
         Section {
             FlagMenuButton(target: .story(story.id), author: story.by)
             BlockUserMenuButton(username: story.by)
+        }
+        Section {
+            ShowMetadataMenuButton(metadata: ItemMetadata(story: story))
         }
     }
 }

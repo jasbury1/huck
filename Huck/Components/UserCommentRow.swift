@@ -85,6 +85,7 @@ struct UserCommentRow: View {
                 openInContext(storyId: storyId)
             }
         }
+        .commentContextMenu { optionsMenuItems }
         .confirmsCommentDeletion(of: $deleteTarget) { comment in
             guard let storyId = comment.storyId else { throw APIError.deleteFailed }
             try await api.deleteComment(id: comment.id, storyId: storyId)
@@ -92,45 +93,47 @@ struct UserCommentRow: View {
         }
     }
 
-    /// The comment's options, in the same ellipsis a thread comment uses. The
-    /// collapse actions are absent — there's no thread here to fold — but a
-    /// permalink is a permalink wherever the comment is read.
     private var optionsMenu: some View {
-        CommentOptionsMenu {
-            CopyCommentTextButton(text: comment.text)
-            if let url = comment.hackerNewsURL {
-                Button {
-                    UIPasteboard.general.url = url
-                } label: {
-                    Label("Copy Link", systemImage: "link")
-                }
+        CommentOptionsMenu { optionsMenuItems }
+    }
+
+    /// The comment's options, behind the same ellipsis a thread comment uses
+    /// and on a touch and hold. The collapse actions are absent — there's no
+    /// thread here to fold — but a permalink is a permalink wherever the
+    /// comment is read.
+    @ViewBuilder
+    private var optionsMenuItems: some View {
+        CopyCommentTextButton(text: comment.text)
+        SelectTextMenuButton(author: comment.author, text: comment.text)
+        CommentLinkButtons(url: comment.hackerNewsURL)
+        // Names what tapping the row does, for anyone who looks in the menu
+        // for it rather than guessing.
+        if let storyId = comment.storyId {
+            Button {
+                openInContext(storyId: storyId)
+            } label: {
+                Label("Open in Thread", systemImage: "arrow.turn.up.left")
             }
-            // Names what tapping the row does, for anyone who looks in the menu
-            // for it rather than guessing.
-            if let storyId = comment.storyId {
-                Button {
-                    openInContext(storyId: storyId)
-                } label: {
-                    Label("Open in Thread", systemImage: "arrow.turn.up.left")
-                }
+        }
+        // Someone else's comment can be reported, or its author blocked.
+        if comment.author != session.username {
+            Divider()
+            FlagMenuButton(target: .comment(comment.id), author: comment.author)
+            BlockUserMenuButton(username: comment.author)
+        }
+        if isDeletable {
+            Divider()
+            Button(role: .destructive) {
+                deleteTarget = comment
+            } label: {
+                Label("Delete", systemImage: "trash")
             }
-            // Someone else's comment can be reported, or its author blocked.
-            if comment.author != session.username {
-                Divider()
-                FlagMenuButton(target: .comment(comment.id), author: comment.author)
-                BlockUserMenuButton(username: comment.author)
-            }
-            if isDeletable {
-                Divider()
-                Button(role: .destructive) {
-                    deleteTarget = comment
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                // The menu tints its icons primary, and the role colors only
-                // the text, so the icon is tinted red to match.
-                .tint(.red)
-            }
+            // The menu tints its icons primary, and the role colors only
+            // the text, so the icon is tinted red to match.
+            .tint(.red)
+        }
+        Section {
+            ShowMetadataMenuButton(metadata: ItemMetadata(comment: comment))
         }
     }
 

@@ -62,6 +62,12 @@ class CommentFetcher {
                 comments = snapshot
             }
         }
+        // A cancelled load ends early, so what it found says nothing about
+        // whether the thread has comments. SwiftUI cancels and restarts the
+        // view's task as it disappears and reappears, and the cancelled load
+        // can finish after its replacement has started — marking the thread
+        // loaded then would show "No comments yet." over the load still running.
+        guard !Task.isCancelled else { return }
         isLoading = false
         hasLoaded = true
     }
