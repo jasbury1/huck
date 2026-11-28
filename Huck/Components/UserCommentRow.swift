@@ -98,13 +98,7 @@ struct UserCommentRow: View {
     private var optionsMenu: some View {
         CommentOptionsMenu {
             CopyCommentTextButton(text: comment.text)
-            if let url = comment.hackerNewsURL {
-                Button {
-                    UIPasteboard.general.url = url
-                } label: {
-                    Label("Copy Link", systemImage: "link")
-                }
-            }
+            CommentLinkButtons(url: comment.hackerNewsURL)
             // Names what tapping the row does, for anyone who looks in the menu
             // for it rather than guessing.
             if let storyId = comment.storyId {

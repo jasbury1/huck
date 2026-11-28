@@ -132,15 +132,7 @@ struct CommentCellView: View {
     private var optionsMenu: some View {
         CommentOptionsMenu {
             CopyCommentTextButton(text: commentData.text)
-            // A comment the reader posted seconds ago has no id yet, so there's
-            // no permalink to copy until it has one.
-            if let url = commentData.hackerNewsURL {
-                Button {
-                    UIPasteboard.general.url = url
-                } label: {
-                    Label("Copy Link", systemImage: "link")
-                }
-            }
+            CommentLinkButtons(url: commentData.hackerNewsURL)
             Button {
                 onCollapse()
             } label: {

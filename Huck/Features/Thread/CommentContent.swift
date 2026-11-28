@@ -314,6 +314,26 @@ struct CopyCommentTextButton: View {
     }
 }
 
+/// Copies or shares a comment's permalink. Shows nothing for a comment the
+/// reader posted seconds ago, which has no id — so no permalink — until it
+/// has one.
+struct CommentLinkButtons: View {
+    let url: URL?
+
+    var body: some View {
+        if let url {
+            Button {
+                UIPasteboard.general.url = url
+            } label: {
+                Label("Copy Link", systemImage: "link")
+            }
+            ShareLink(item: url) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+        }
+    }
+}
+
 struct CommentOptionsMenu<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
