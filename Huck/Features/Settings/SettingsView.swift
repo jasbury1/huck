@@ -117,18 +117,12 @@ struct SettingsView: View {
                 Section("Appearance") {
                     // The badge tracks the selection, so the row reads as the
                     // current appearance at a glance.
-                    Picker(selection: $appearance) {
-                        ForEach(AppAppearance.allCases) { option in
-                            Label(option.title, systemImage: option.systemImage)
-                                .tag(option)
-                        }
-                    } label: {
-                        Label {
-                            Text("Theme")
-                        } icon: {
-                            SettingsIcon(systemImage: appearance.systemImage, color: .indigo)
-                        }
-                    }
+                    SettingsMenuPicker(
+                        title: "Theme",
+                        systemImage: appearance.systemImage,
+                        color: .indigo,
+                        selection: $appearance
+                    )
                 }
 
                 Section {
@@ -139,18 +133,12 @@ struct SettingsView: View {
                             SettingsIcon(systemImage: "globe", color: .blue)
                         }
                     }
-                    Picker(selection: $thumbnailPosition) {
-                        ForEach(ThumbnailPosition.allCases) { option in
-                            Label(option.title, systemImage: option.systemImage)
-                                .tag(option)
-                        }
-                    } label: {
-                        Label {
-                            Text("Thumbnail Position")
-                        } icon: {
-                            SettingsIcon(systemImage: thumbnailPosition.systemImage, color: .green)
-                        }
-                    }
+                    SettingsMenuPicker(
+                        title: "Thumbnail Position",
+                        systemImage: thumbnailPosition.systemImage,
+                        color: .green,
+                        selection: $thumbnailPosition
+                    )
                 } header: {
                     Text("Feed Appearance")
                 } footer: {
@@ -475,6 +463,57 @@ private struct SettingsRow: View {
             }
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A choice offered by a `SettingsMenuPicker`: a title, and an icon that's
+/// shown beside it in the menu.
+private protocol SettingsMenuOption: Hashable, Identifiable, CaseIterable
+where AllCases: RandomAccessCollection {
+    var title: LocalizedStringKey { get }
+    var systemImage: String { get }
+}
+
+extension AppAppearance: @MainActor SettingsMenuOption {}
+extension ThumbnailPosition: @MainActor SettingsMenuOption {}
+
+/// A settings row that picks one of several options from a menu. The row shows
+/// just the chosen option's title; each option's icon appears only in the menu.
+/// A `Picker` of `Label`s can't do this — it repeats the chosen option's icon
+/// in the row.
+private struct SettingsMenuPicker<Option: SettingsMenuOption>: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let color: Color
+    @Binding var selection: Option
+
+    var body: some View {
+        LabeledContent {
+            Menu {
+                Picker(title, selection: $selection) {
+                    ForEach(Option.allCases) { option in
+                        Label(option.title, systemImage: option.systemImage)
+                            .tag(option)
+                    }
+                }
+            } label: {
+                // Drawn to match a menu `Picker`'s value: secondary text and
+                // the up-down chevron. `Color.secondary` rather than the
+                // `.secondary` style, which the menu's button dims again.
+                HStack(spacing: 4) {
+                    Text(selection.title)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .imageScale(.small)
+                }
+                .foregroundStyle(Color.secondary)
+            }
+        } label: {
+            Label {
+                Text(title)
+            } icon: {
+                SettingsIcon(systemImage: systemImage, color: color)
+            }
+        }
     }
 }
 
