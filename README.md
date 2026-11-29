@@ -19,22 +19,32 @@
 
 ---
 
-Huck is a Hacker News reader made to feel at home on iOS. It's built entirely in SwiftUI, follows Apple's design conventions, and stays quick even in threads with thousands of comments.
+Huck is a Hacker News reader made to feel at home on iOS. No ads, no tracking: just the stories and conversations you came for. It's built entirely in SwiftUI, follows Apple's design conventions, and stays quick even in threads with thousands of comments.
 
 It's named after my family's dog.
+
+<p align="center">
+  <img src="docs/images/screenshots/gestures.png" alt="Swipe a story to upvote or favorite it" width="200">
+  <img src="docs/images/screenshots/collections.png" alt="Feeds and your own collections" width="200">
+  <img src="docs/images/screenshots/light-dark.png" alt="Top Stories in light and dark mode" width="200">
+  <img src="docs/images/screenshots/compose.png" alt="Submitting a new post" width="200">
+</p>
+
+<p align="center">
+  <img src="docs/images/screenshots/split-view.png" alt="A story list and its comment thread side by side" width="820">
+</p>
 
 ## Features
 
 - **Every feed.** Top, New, Best, Ask HN, Show HN, and Jobs.
+- **Native gestures.** Swipe a story to upvote, favorite, or hide it, swipe a comment to collapse its thread, and touch and hold anything for more.
 - **Readable threads.** Nested comments you can collapse and sort, inline polls, and formatting for code blocks and quotes. New accounts are highlighted so you can spot them at a glance.
 - **Your HN account.** Sign in to upvote, favorite, flag, comment, and submit stories.
 - **Search.** Look up stories, comments, polls, Ask HN, Show HN, and users, and filter by author, date, or comment count.
 - **Collections.** Save stories into your own collections, synced across your devices with iCloud. There's also a built-in *Trending repos* collection of the GitHub projects HN is talking about right now.
 - **Your feed, your rules.** Hide stories you've read, hide individual stories, or block users entirely.
 - **Made for iPhone and iPad.** Split view on iPad, light and dark mode, and an in-app browser for links.
-- **Private.** No accounts, analytics, ads, or tracking. See the [privacy policy](PRIVACY.md).
-
-> Screenshots coming soon.
+- **Private.** No ads, analytics, or tracking. See the [privacy policy](PRIVACY.md).
 
 ## Download
 

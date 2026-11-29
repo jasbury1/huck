@@ -1,0 +1,1 @@
+A Hacker News reader named after a dog. Designed the way it should feel on iPhone. Swipe to upvote, save stories to your own Collections, and browse without a single ad.

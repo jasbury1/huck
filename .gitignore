@@ -29,3 +29,8 @@ Local.xcconfig
 # Local scratch
 backups
 cache
+
+# App Store assets: design files and raw captures stay local; only the
+# listing copy in metadata/ is tracked.
+distribution/*
+!distribution/metadata/

@@ -1,0 +1,46 @@
+Huck is a fast, beautiful Hacker News reader that feels at-home on your device. No ads. No tracking. Just the stories and conversations you came for, in an app that moves the way your iPhone does.
+
+FEELS RIGHT AT HOME
+Huck is designed around the gestures you already know.
+• Swipe a story to upvote or favorite it, or swipe the other way to hide it
+• Swipe a comment to collapse its whole thread and keep reading
+• Touch and hold anything to share it, copy the link, save it, or flag it
+• Light and Dark Mode, and a split view on iPad that keeps the story and its discussion side by side
+
+COLLECTIONS
+Make Hacker News your own. Save the stories worth keeping into your own Collections, like "Read Later," "Rust," or "Startup Ideas." Your Collections sync across your devices with iCloud.
+
+Huck also comes with Trending repos, a built-in collection of the GitHub projects Hacker News is talking about right now.
+
+THREADS THAT ARE A JOY TO READ
+• Nested comments that are easy to follow, collapse, and sort
+• Code blocks and quotes formatted so they're easy to read
+• Polls shown right in the thread
+• New accounts highlighted so you can spot them at a glance
+• Select and copy any part of a comment
+
+FULLY FEATURED
+Sign in with your Hacker News account and do everything you can on the site:
+• Upvote and favorite stories and comments
+• Write comments and replies with a formatting toolbar
+• Submit your own stories, Ask HN, and Show HN posts
+• Flag posts that break the guidelines
+• Browse your favorites, upvotes, and comment history
+
+EVERY FEED, AND POWERFUL SEARCH
+Top, New, Best, Ask HN, Show HN, and Jobs, all a tap away. Search every story, comment, poll, and user, and narrow your results by author, date, or comment count.
+
+YOUR FEED, YOUR RULES
+• Hide stories you've already read
+• Hide any story with a single swipe
+• Block users to stop seeing their posts and comments
+• Choose where thumbnails appear, show or hide story domains, and pick light, dark, or automatic appearance
+
+FAST AND RESPECTFUL
+Huck opens instantly and stays smooth even in threads with thousands of comments. It never shows ads, collects analytics, or tracks you. Your reading stays yours.
+
+—
+
+Huck is named after my family's dog, who kindly agreed to be the icon.
+
+Huck is an independent app and is not affiliated with Y Combinator or Hacker News.
