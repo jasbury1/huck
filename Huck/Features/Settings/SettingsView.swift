@@ -469,7 +469,7 @@ private struct SettingsRow: View {
 /// A choice offered by a `SettingsMenuPicker`: a title, and an icon that's
 /// shown beside it in the menu.
 private protocol SettingsMenuOption: Hashable, Identifiable, CaseIterable
-where AllCases: RandomAccessCollection {
+    where AllCases: RandomAccessCollection {
     var title: LocalizedStringKey { get }
     var systemImage: String { get }
 }
