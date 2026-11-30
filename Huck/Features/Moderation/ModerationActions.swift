@@ -151,7 +151,7 @@ struct ModerationModifier: ViewModifier {
                 case .flagged:
                     Text("Thanks. Hacker News' moderators will take a look.")
                 case let .failed(_, error):
-                    Text(error.localizedDescription)
+                    Text(error.readerMessage)
                 }
             }
             .alert(blockConfirmationTitle, item: $blockTarget) { username in

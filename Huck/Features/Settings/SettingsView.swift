@@ -179,6 +179,12 @@ struct SettingsView: View {
                     HuckAcknowledgement()
                 }
 
+                Section {
+                    LabeledContent("Version", value: BuildConfiguration.version)
+                        // Selectable, so it can be pasted into a bug report.
+                        .textSelection(.enabled)
+                }
+
                 if DebugMode.isAvailable {
                     Section {
                         Toggle(isOn: $isDebugModeEnabled) {
@@ -214,9 +220,15 @@ struct SettingsView: View {
                         .disabled(!PostingMode.isDryRun(dryRunSetting: isPostingDryRun))
                     } footer: {
                         if BuildConfiguration.isPostingDisabled {
-                            Text("Posting is disabled in this build, so comments, posts, and deletions are never sent to Hacker News. Simulate Failure answers them as refused instead of accepted.")
+                            Text("""
+                            Posting is disabled in this build, so comments, posts, and deletions are never sent \
+                            to Hacker News. Simulate Failure answers them as refused instead of accepted.
+                            """)
                         } else {
-                            Text("Dry Run keeps comments, posts, and deletions from being sent to Hacker News; the app carries on as if they were accepted. Simulate Failure answers them as refused instead.")
+                            Text("""
+                            Dry Run keeps comments, posts, and deletions from being sent to Hacker News; the app \
+                            carries on as if they were accepted. Simulate Failure answers them as refused instead.
+                            """)
                         }
                     }
                 }
@@ -319,11 +331,11 @@ private struct SupportSection: View {
     var body: some View {
         Section {
             SettingsRow(
-                title: "Help & Feedback",
-                systemImage: "questionmark.bubble",
+                title: "Report a Problem",
+                systemImage: "ant",
                 iconColor: .blue
             ) {
-                openInAppBrowser(SupportLinks.gitHub)
+                openInAppBrowser(SupportLinks.reportProblem)
             }
             SettingsRow(
                 title: "Privacy Policy",
@@ -350,7 +362,7 @@ private struct SupportSection: View {
             Text("Support")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Huck is open source. Report a problem or ask a question on GitHub.")
+                Text("Huck is open source. Problems are reported as issues on GitHub; include the version below.")
                 Text("Huck is an independent app, not affiliated with Y Combinator or Hacker News in any way.")
             }
         }
@@ -430,8 +442,8 @@ private struct HuckPortrait: View {
 
 /// Where Settings' Support rows lead. Fixed, always-valid URLs.
 private enum SupportLinks {
-    /// Huck's repository, where issues and questions are filed.
-    static let gitHub = URL(string: "https://github.com/jasbury1/huck")!
+    /// A new issue on Huck's repository, which offers the bug report form.
+    static let reportProblem = URL(string: "https://github.com/jasbury1/huck/issues/new/choose")!
     /// Huck's privacy policy, `PRIVACY.md` at the repository's root, as GitHub
     /// renders it on the main branch.
     static let privacyPolicy = URL(string: "https://github.com/jasbury1/huck/blob/main/PRIVACY.md")!
@@ -448,7 +460,7 @@ private enum SupportLinks {
 /// A single tappable settings row styled like the iOS Settings app: a colored
 /// SF Symbol inside a small rounded-rectangle badge, followed by a title.
 private struct SettingsRow: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let iconColor: Color
     let action: () -> Void

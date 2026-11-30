@@ -33,9 +33,10 @@ actor StoryCache {
     }
 
     /// Returns a story, fetching it if necessary. Concurrent calls for the same id
-    /// share one network request.
-    func story(id: Int) async -> FirebaseStoryData? {
-        await cache.value(for: id) { [firebase] in await firebase.getStoryAsync(id: id) }
+    /// share one network request. Throws `APIError.notFound` for a story that's
+    /// been deleted, and the request's failure otherwise.
+    func story(id: Int) async throws -> FirebaseStoryData {
+        try await cache.value(for: id) { [firebase] in try await firebase.getStoryAsync(id: id) }
     }
 
     /// Drops the cached story for `id`, so the next read re-fetches it.
@@ -58,14 +59,14 @@ actor StoryCache {
             var active = 0
             // Seed the group up to the concurrency limit.
             while active < maxConcurrentPrefetches, let id = iterator.next() {
-                group.addTask { _ = await self.story(id: id) }
+                group.addTask { _ = try? await self.story(id: id) }
                 active += 1
             }
             // As each finishes, start the next pending id.
             while await group.next() != nil {
                 active -= 1
                 if let id = iterator.next() {
-                    group.addTask { _ = await self.story(id: id) }
+                    group.addTask { _ = try? await self.story(id: id) }
                     active += 1
                 }
             }

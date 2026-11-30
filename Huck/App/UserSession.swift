@@ -90,12 +90,3 @@ func readCookie(forURL url: URL) -> [HTTPCookie] {
     let cookieStorage = HTTPCookieStorage.shared
     return cookieStorage.cookies(for: url) ?? []
 }
-
-func storeCookies(_ cookies: [HTTPCookie], forURL url: URL) {
-    let cookieStorage = HTTPCookieStorage.shared
-    cookieStorage.setCookies(
-        cookies,
-        for: url,
-        mainDocumentURL: nil
-    )
-}

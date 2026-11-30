@@ -186,7 +186,7 @@ struct SubmissionView: View {
         .alert("Couldn't Post", item: $postError) { _ in
             Button("OK", role: .cancel) {}
         } message: { error in
-            Text(error.localizedDescription)
+            Text(error.readerMessage)
         }
     }
 
@@ -351,9 +351,11 @@ struct SubmissionView: View {
         }
         title = hasPrefix(prefix) ? rest : "\(prefix): \(rest)"
     }
+}
 
-    // MARK: - Validation
+// MARK: - Validation
 
+extension SubmissionView {
     private var trimmedTitle: String {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -438,7 +440,7 @@ struct SubmissionView: View {
                     repostID = id
                 }
             } catch {
-                postError = error
+                if !error.isCancellation { postError = error }
             }
         }
     }

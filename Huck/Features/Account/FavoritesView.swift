@@ -26,7 +26,7 @@ struct FavoritesView: View {
         username == session.username
     }
 
-    private var title: String {
+    private var title: LocalizedStringKey {
         isCurrentUser ? "Your favorites" : "\(username)'s favorites"
     }
 

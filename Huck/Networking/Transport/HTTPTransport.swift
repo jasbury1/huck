@@ -48,39 +48,43 @@ extension HTTPTransport {
         try await data(for: request, kind: .standard, endpoint: nil)
     }
 
-    /// Fetches and decodes JSON, or `nil` if the request fails, the status
-    /// isn't 2xx, or the body doesn't decode. `@concurrent`, so the decoding
-    /// runs on the global executor rather than the caller's: most callers are
-    /// main-actor code, and the launch warm-up alone decodes hundreds of
-    /// stories, which would otherwise all land on the main thread.
+    /// Fetches and decodes JSON, throwing an `APIError` if the request fails,
+    /// the status isn't 2xx, or the body doesn't decode. `@concurrent`, so the
+    /// decoding runs on the global executor rather than the caller's: most
+    /// callers are main-actor code, and the launch warm-up alone decodes
+    /// hundreds of stories, which would otherwise all land on the main thread.
     @concurrent
-    nonisolated func json<T: Decodable & Sendable>(from url: URL) async -> T? {
+    nonisolated func decoded<T: Decodable & Sendable>(from url: URL) async throws -> T {
         let endpoint = Self.logDescription(of: url)
+        let (data, response) = try await data(for: URLRequest(url: url))
+        if let failure = APIError(status: response.statusCode) {
+            Logger.network.error("\(endpoint, privacy: .public) answered \(response.statusCode, privacy: .public) (\(url))")
+            throw failure
+        }
         do {
-            let (data, response) = try await data(for: URLRequest(url: url))
-            guard (200..<300).contains(response.statusCode) else {
-                Logger.network.error("\(endpoint, privacy: .public) answered \(response.statusCode, privacy: .public) (\(url))")
-                return nil
-            }
             return try JSONDecoder().decode(T.self, from: data)
-        } catch let error as DecodingError {
+        } catch {
             // The request worked but the body isn't the shape we expect: an
             // upstream schema change, or a model that's wrong about it.
             Logger.network.error("\(endpoint, privacy: .public) didn't decode as \(T.self, privacy: .public): \(error, privacy: .public)")
-            return nil
-        } catch {
-            // Transport failures are logged where they happen, by the transport.
-            return nil
+            throw APIError.unexpectedResponse
         }
     }
 
-    /// `json(from:)` for a URL string, `nil` if it isn't a valid URL.
-    nonisolated func json<T: Decodable & Sendable>(fromURL string: String) async -> T? {
+    /// `decoded(from:)` for a URL string.
+    nonisolated func decoded<T: Decodable & Sendable>(fromURL string: String) async throws -> T {
         guard let url = URL(string: string) else {
             Logger.network.fault("Not a valid URL: \(string)")
-            return nil
+            throw APIError.unexpectedResponse
         }
-        return await json(from: url)
+        return try await decoded(from: url)
+    }
+
+    /// `decoded(fromURL:)`, or `nil` on any failure — for best-effort reads
+    /// whose failure the reader never needs to hear about, such as a
+    /// background check. Failures are still logged.
+    nonisolated func json<T: Decodable & Sendable>(fromURL string: String) async -> T? {
+        try? await decoded(fromURL: string)
     }
 
     /// A request's source and endpoint, e.g. "Algolia search", safe to log
@@ -114,11 +118,14 @@ nonisolated struct URLSessionTransport: HTTPTransport {
         }
         do {
             let (data, response) = try await session.countedData(for: request, delegate: delegate, endpoint: endpoint)
-            guard let http = response as? HTTPURLResponse else { throw NetworkError.badResponse }
+            guard let http = response as? HTTPURLResponse else { throw APIError.unexpectedResponse }
             return (data, http)
         } catch {
+            // Everything above the transport speaks `APIError`, apart from
+            // cancellation, which isn't a failure.
+            if error.isCancellation { throw CancellationError() }
             Self.logFailure(error, of: request, kind: kind, endpoint: endpoint)
-            throw error
+            throw APIError(transportError: error)
         }
     }
 
@@ -127,7 +134,6 @@ nonisolated struct URLSessionTransport: HTTPTransport {
     /// thumbnail failures are only `debug`: arbitrary article hosts fail often,
     /// and a missing thumbnail falls back gracefully.
     private static func logFailure(_ error: any Error, of request: URLRequest, kind: RequestKind, endpoint: String?) {
-        if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
         guard let url = request.url else { return }
         let description = Self.logDescription(of: url, endpoint: endpoint)
         let method = request.httpMethod ?? "GET"

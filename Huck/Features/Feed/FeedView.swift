@@ -13,7 +13,7 @@ struct FeedView: View {
     var body: some View {
         // Side by side when there's room: feeds on the left, the comments of
         // the story opened from them on the right.
-        ThreadSplitNavigation(path: $path) {
+        ThreadSplitNavigation(restorationID: "feed", path: $path, opensRoutedLinks: true) {
             VStack {
                 List {
                     Section(header: Text("Feeds")) {

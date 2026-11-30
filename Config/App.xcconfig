@@ -33,8 +33,8 @@ CURRENT_PROJECT_VERSION = 1
 // MARK: - Info.plist
 
 GENERATE_INFOPLIST_FILE = YES
-// Keys build settings can't express — the launch screen — merged into the
-// generated Info.plist.
+// Keys build settings can't express — the URL scheme and the launch screen —
+// merged into the generated Info.plist.
 INFOPLIST_FILE = Config/Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Huck
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.news

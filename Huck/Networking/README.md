@@ -7,7 +7,10 @@ This directory contains everything Huck uses to talk to Hacker News.
 ```
 HackerNewsService  ← the protocol the rest of the app calls, in domain types only
    │
-HackerNewsAPI      ← its implementation: one instance owns everything below
+HackerNewsAPI      ← its implementation: one instance owns everything below. Its
+   │                  methods are split by area across HackerNewsAPI.swift (stories,
+   │                  search, users) and its +Comments, +Actions and +Authentication
+   │                  extensions.
    │
    ├── Cache/StoryCache              (actor; caches stories behind the facade, 1000 max)
    ├── Cache/StoryListCache          (actor; the main feeds' ranked id lists, short TTL)
@@ -69,8 +72,10 @@ embeds the tokens these actions require inside its page markup: a per-user, per-
 `auth` token for voting/favoriting, and a per-user, per-parent `hmac` in the comment
 form. Requests are cookie-authenticated automatically via `HTTPCookieStorage.shared`
 (note a user's `/favorites` is public, so it works for any username; `/upvoted` is
-private to its owner). All HTML parsing is localized to this file so an upstream
-markup change is a one-file fix. Like the others, it stays below the facade.
+private to its owner). All HTML parsing is localized to the service — its writes in
+`NewsYCService.swift`, the pages it reads in `+Reading`, and the parsing they share in
+`+Parsing` — so an upstream markup change is fixed in one place. Like the others, it
+stays below the facade.
 
 ### Domain types (`Models/`)
 The types the app actually works with, decoupled from any single API:
@@ -88,7 +93,7 @@ The types the app actually works with, decoupled from any single API:
   `data(for:)`, which is where the counting happens.
 - `AsyncSemaphore` (in `Common/`) — LIFO limiter for scroll-driven fetches
   (thumbnails, own-comment scores).
-- `APIError` / `NetworkError` — error types.
+- `APIError` — the one error type above the transport; see [Errors](#errors).
 - `PostAge` and `String+HTMLNormalization` (in `Formatting/`) — relative-time
   formatting (`Date.ageString()`) and `normalizeHtmlText()`, which converts HN's
   HTML to Markdown.
@@ -105,6 +110,70 @@ The types the app actually works with, decoupled from any single API:
   (`Algolia…` / `Firebase…`).
 - **Conversion from service data to domain types happens at or below the
   facade** (e.g. `Comment(item:)`, `User(from:)`).
+
+## Errors
+
+### One error type
+
+Everything the API layer throws is an `APIError`, apart from cancellation,
+which isn't a failure and arrives as `CancellationError`. Check for it with
+`error.isCancellation` and never show it.
+
+- **Transport failures** become `APIError` in exactly one place: the catch in
+  `URLSessionTransport.data(for:kind:endpoint:)`, through
+  `APIError(transportError:)` (offline, timed out, unreachable).
+- **Unusable answers** become `APIError` where they're read: `APIError(status:)`
+  for HTTP statuses (404 is `.notFound`; 429 and 5xx are `.serviceUnavailable`),
+  and `.unexpectedResponse` for a body that won't decode or parse.
+- **Hacker News refusing an action** has its own case (`.voteFailed`,
+  `.commentUnavailable`, …), thrown by the facade or `NewsYCService`.
+
+### Which reads throw
+
+Reads the reader is waiting on throw: feeds, threads, profiles, search, polls.
+A view can then say what went wrong and offer to try again. Reads that only warm
+a cache or decorate a screen (prefetching, thumbnails, new-user highlights,
+comment scores) don't: they return `nil` or empty, because their failure is
+never the reader's concern. Use `HTTPTransport.decoded(from:)` for the first
+kind, and `json(fromURL:)` for the second.
+
+Don't report a failed read as an empty result. An empty list means "there's
+nothing here", and saying that about a list that didn't load is wrong. If a
+read has a sensible fallback, it falls back explicitly and says so in its doc
+comment: `StoryListCache` serves a stale list, and `produceComments` serves
+whichever source answered.
+
+### Presenting
+
+Every customer-facing message is an `APIError.errorDescription`, written with
+`String(localized:comment:)` so it lands in `Localizable.xcstrings` with a note
+for translators. Views read it through `error.readerMessage`, never
+`localizedDescription`. That way an error that somehow isn't an `APIError`
+still gets a sentence written for a person, not a system description.
+
+A failure is reported in one of three ways, depending on what's left on screen:
+
+| Situation | Component | Example |
+|---|---|---|
+| Nothing to show | `LoadFailureView`, full page, with Try Again | A feed that didn't load |
+| Content stays, more failed | `LoadMoreFailureView` / `PagingFooter`, inline | Page 3 of a profile's comments |
+| Content stays, refresh failed | `StatusBanner` (`.refreshFailed`), for a few seconds | Pull-to-refresh while offline |
+| An action the reader took | An alert, plus an error haptic for optimistic actions | A vote Hacker News refused |
+
+### Wording
+
+These follow Apple's Human Interface Guidelines for alerts and errors:
+
+- **The title says what failed**, in title case with no period: "Couldn't Load
+  Stories", "Couldn't Post Comment". It always starts "Couldn't…", never
+  "Error" or "Failed".
+- **The message says why, then what to do**, in full sentences that end with a
+  period: "You're offline. Check your internet connection and try again."
+- **Plain words.** No status codes, no "request", "server" or "token", and no
+  blaming the reader. Name Hacker News when it's the one refusing.
+- **Buttons are verbs:** "Try Again", "Sign In", "Email Moderators". "OK" is
+  for an alert with nothing left to do.
+- Apostrophes are straight (`'`) in source, as in the rest of the app.
 
 ## Notes
 

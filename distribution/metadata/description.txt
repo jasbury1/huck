@@ -5,7 +5,7 @@ Huck is designed around the gestures you already know.
 • Swipe a story to upvote or favorite it, or swipe the other way to hide it
 • Swipe a comment to collapse its whole thread and keep reading
 • Touch and hold anything to share it, copy the link, save it, or flag it
-• Light and Dark Mode, and a split view on iPad that keeps the story and its discussion side by side
+• Light and Dark Mode, and a split view on iPhone Duo that keeps the story and its discussion side by side
 
 COLLECTIONS
 Make Hacker News your own. Save the stories worth keeping into your own Collections, like "Read Later," "Rust," or "Startup Ideas." Your Collections sync across your devices with iCloud.

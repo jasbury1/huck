@@ -132,7 +132,7 @@ nonisolated struct FixtureTransport: HTTPTransport {
         kind: RequestKind,
         endpoint: String?
     ) async throws -> (Data, HTTPURLResponse) {
-        guard let url = request.url else { throw NetworkError.badUrl }
+        guard let url = request.url else { throw APIError.unexpectedResponse }
         switch kind {
         case .write, .login:
             // HN re-renders the form with a 200 when it refuses a write, and

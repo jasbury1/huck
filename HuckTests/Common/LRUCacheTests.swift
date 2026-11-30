@@ -34,18 +34,23 @@ struct LRUCacheTests {
         #expect(await cache.cachedValue(for: 1) == nil)
     }
 
-    @Test func fetchesOnAMissAndCachesTheResult() async {
+    @Test func fetchesOnAMissAndCachesTheResult() async throws {
         let cache = LRUCache<Int, String>(capacity: 2)
-        let fetched = await cache.value(for: 1) { "fetched" }
+        let fetched = try await cache.value(for: 1) { "fetched" }
         #expect(fetched == "fetched")
         // A second fetch would return something else, so a hit proves caching.
-        let cached = await cache.value(for: 1) { "refetched" }
+        let cached = try await cache.value(for: 1) { "refetched" }
         #expect(cached == "fetched")
     }
 
-    @Test func doesNotCacheAFailedFetch() async {
+    @Test func doesNotCacheAFailedFetch() async throws {
         let cache = LRUCache<Int, String>(capacity: 2)
-        _ = await cache.value(for: 1) { nil }
+        await #expect(throws: APIError.offline) {
+            try await cache.value(for: 1) { throw APIError.offline }
+        }
         #expect(await cache.cachedValue(for: 1) == nil)
+        // The next read tries again.
+        let retried = try await cache.value(for: 1) { "fetched" }
+        #expect(retried == "fetched")
     }
 }

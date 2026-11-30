@@ -30,7 +30,7 @@ struct AccountView: View {
         // actions that work without an account, and offers its own login sheet.
         // Side by side when there's room: the profile on the left, the thread of
         // a post or comment opened from it on the right.
-        ThreadSplitNavigation(path: $path) {
+        ThreadSplitNavigation(restorationID: "account", path: $path) {
             UserView(
                 username: session.username,
                 path: $path,
@@ -62,7 +62,6 @@ struct AccountView: View {
         }
         .sheet(isPresented: $showingLogin) {
             LoginView()
-                .presentationDragIndicator(.visible)
         }
         // Signing in is the login sheet's whole purpose, so it's done the moment
         // an account appears; the page behind it fills in on its own.

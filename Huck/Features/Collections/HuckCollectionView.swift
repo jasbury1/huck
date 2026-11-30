@@ -32,7 +32,13 @@ struct HuckCollectionView: View {
                 }
                 .listStyle(.plain)
                 .overlay {
-                    if feed.stories.isEmpty, !feed.hasMore {
+                    if let error = feed.firstPageError {
+                        LoadFailureView(title: "Couldn't Load Collection", error: error) {
+                            await feed.reload(using: api)
+                        }
+                    } else if feed.isLoadingFirstPage {
+                        ProgressView()
+                    } else if feed.isEmpty {
                         EmptyFeedView(
                             title: "Nothing Here Yet",
                             systemImage: "sparkles",
@@ -48,7 +54,7 @@ struct HuckCollectionView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             let feed = feed ?? StoryFeed { api, page in
-                await page == 0 ? (collection.storyIDs(using: api), false) : ([], false)
+                try await page == 0 ? (collection.storyIDs(using: api), false) : ([], false)
             }
             self.feed = feed
             await feed.reload(using: api)

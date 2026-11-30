@@ -45,6 +45,13 @@ struct ContentView: View {
 
     @Environment(\.scenePhase) private var scenePhase
 
+    /// The tab on screen, kept in scene storage so the app reopens where it
+    /// was left.
+    @SceneStorage("selectedTab") private var selectedTab = AppTab.feed
+
+    /// Links opened from outside the app, which the Feed tab opens.
+    @State private var linkRouter = LinkRouter.shared
+
     /// The window's size, measured here above the tab view and its columns, to
     /// choose the story row layout once for the whole app.
     @State private var windowSize = CGSize.zero
@@ -91,26 +98,26 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView {
-            Tab("Feed", systemImage: "newspaper.fill") {
+        TabView(selection: $selectedTab) {
+            Tab("Feed", systemImage: "newspaper.fill", value: .feed) {
                 FeedView()
                     .tint(.primary)
             }
             // Settings is usually reached from the gear in the Account tab's
             // toolbar; it only becomes a tab where there's room for one.
-            Tab("Account", systemImage: "person.circle") {
+            Tab("Account", systemImage: "person.circle", value: .account) {
                 AccountView()
                     .tint(.primary)
             }
             if showsSettingsTab {
-                Tab("Settings", systemImage: "gearshape") {
+                Tab("Settings", systemImage: "gearshape", value: .settings) {
                     // Already a tab, so there's no sheet for Done to close.
                     SettingsView(showsDoneButton: false)
                         .tint(.primary)
                 }
             }
             if showsDebugTab {
-                Tab("Debug", systemImage: "ladybug") {
+                Tab("Debug", systemImage: "ladybug", value: .debug) {
                     DebugView()
                         .tint(.primary)
                 }
@@ -120,7 +127,7 @@ struct ContentView: View {
             // puts a search bar in each one's navigation bar. `SearchView`
             // brings its own navigation stack, since opening a result has to
             // push within search rather than into another tab's stack.
-            Tab(role: .search) {
+            Tab(value: .search, role: .search) {
                 SearchView(searchText: $searchText)
                     .tint(.primary)
             }
@@ -167,6 +174,25 @@ struct ContentView: View {
         .environment(recentlyViewedStore)
         .environment(collectionsStore)
         .environment(blockedUsersStore)
+        .environment(linkRouter)
+        // `huck://` links. Any that isn't a Hacker News page is ignored, as
+        // there's nothing in Huck to show for it.
+        .onOpenURL { url in
+            linkRouter.open(url)
+        }
+        // A link from outside opens in the Feed tab's navigation, which takes
+        // it from the router.
+        .onChange(of: linkRouter.pending) { _, pending in
+            if pending != nil { selectedTab = .feed }
+        }
+        // A tab that's gone — Settings once the window narrows, Debug once
+        // it's switched off — leaves the reader on the feed.
+        .onChange(of: showsSettingsTab) { _, shows in
+            if !shows, selectedTab == .settings { selectedTab = .feed }
+        }
+        .onChange(of: showsDebugTab) { _, shows in
+            if !shows, selectedTab == .debug { selectedTab = .feed }
+        }
         // Launch.
         .task {
             await interactionSync.refresh()
@@ -210,4 +236,13 @@ struct ContentView: View {
 
 #Preview {
     ContentView(api: HackerNewsAPI.live)
+}
+
+/// The app's tabs. Stored by name in scene storage, so don't rename them.
+enum AppTab: String {
+    case feed
+    case account
+    case settings
+    case debug
+    case search
 }

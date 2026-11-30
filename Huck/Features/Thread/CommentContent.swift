@@ -349,6 +349,7 @@ struct CommentOptionsMenu<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Comment Options")
     }
 }
 
@@ -382,6 +383,7 @@ private struct CommentDeletionModifier<Item>: ViewModifier {
                         do {
                             try await delete(item)
                         } catch {
+                            guard !error.isCancellation else { return }
                             self.error = error
                         }
                     }
@@ -393,7 +395,7 @@ private struct CommentDeletionModifier<Item>: ViewModifier {
             .alert("Couldn't Delete Comment", item: $error) { _ in
                 Button("OK", role: .cancel) {}
             } message: { error in
-                Text(error.localizedDescription)
+                Text(error.readerMessage)
             }
     }
 }

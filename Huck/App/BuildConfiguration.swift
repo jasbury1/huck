@@ -40,6 +40,15 @@ nonisolated enum BuildConfiguration {
     static let isCloudSyncEnabled = false
     #endif
 
+    /// The version people see and the build number, as "1.0 (12)", from
+    /// `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` by way of Info.plist.
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        let marketing = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(marketing) (\(build))"
+    }
+
     /// Whether writing to Hacker News is hard-disabled. Set by
     /// `HUCK_DISABLE_POSTING`; while on, every write is a dry run (see
     /// `PostingMode`), and the setting can't turn that off.

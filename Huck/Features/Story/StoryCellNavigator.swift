@@ -7,7 +7,9 @@
 
 import SwiftUI
 
-enum ItemNavigation: Hashable {
+/// A page within a tab's navigation. `Codable` so the page a reader left open
+/// can be restored; the cases are stored by name, so don't rename them.
+nonisolated enum ItemNavigation: Hashable, Codable {
     /// A story's comments. `scrollTo` optionally names a comment to bring into
     /// view once the thread has loaded, for opening one in context from
     /// somewhere else in the app.
@@ -26,10 +28,29 @@ extension ItemNavigation {
     /// Where a link to Hacker News itself leads within the app, or `nil` for
     /// any other page, which is left to the browser.
     ///
+    /// Also takes the same links under Huck's own `huck://` scheme, for opening
+    /// them in Huck from elsewhere.
+    ///
     /// Covers items (`item?id=`) and profiles (`user?id=`). An item link
     /// carrying a comment as its fragment — HN's "context" links — opens onto
     /// that comment rather than the item the page is for.
     init?(hackerNewsURL url: URL) {
+        // `huck://item?id=…` and `huck://user?id=…` name the same pages as
+        // Hacker News' own links do, with the host standing in for the path;
+        // `huck://news.ycombinator.com/…` is an HN link with its scheme
+        // swapped, which is the quickest way to make one by hand.
+        var url = url
+        if url.scheme?.lowercased() == "huck",
+           var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            if components.host?.lowercased() != HackerNewsAPI.baseUri.host() {
+                components.path = "/" + (components.host ?? "") + components.path
+                components.host = HackerNewsAPI.baseUri.host()
+            }
+            components.scheme = "https"
+            guard let rewritten = components.url else { return nil }
+            url = rewritten
+        }
+
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.host?.lowercased() == HackerNewsAPI.baseUri.host(),
               let id = components.queryItems?.first(where: { $0.name == "id" })?.value

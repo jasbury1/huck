@@ -7,7 +7,9 @@
 
 import SwiftUI
 
-nonisolated enum FeedKind {
+/// One of Hacker News' front-page rankings. `Codable` so a feed left open can be
+/// restored; the case names are stored, so don't rename them.
+nonisolated enum FeedKind: String, Codable {
     case topStories
     case bestStories
     case newStories
@@ -18,17 +20,17 @@ nonisolated enum FeedKind {
     func displayName() -> String {
         switch self {
         case .topStories:
-            "Top Stories"
+            String(localized: "Top Stories")
         case .bestStories:
-            "Best Stories"
+            String(localized: "Best Stories")
         case .newStories:
-            "New Stories"
+            String(localized: "New Stories")
         case .askStories:
-            "Ask Hacker News"
+            String(localized: "Ask Hacker News")
         case .showStories:
-            "Show Hacker News"
+            String(localized: "Show Hacker News")
         case .jobStories:
-            "Job Listings"
+            String(localized: "Job Listings")
         }
     }
 
@@ -36,17 +38,17 @@ nonisolated enum FeedKind {
     var searchName: String {
         switch self {
         case .topStories:
-            "Top Stories"
+            String(localized: "Top Stories")
         case .bestStories:
-            "Best Stories"
+            String(localized: "Best Stories")
         case .newStories:
-            "New Stories"
+            String(localized: "New Stories")
         case .askStories:
-            "Ask HN"
+            String(localized: "Ask HN")
         case .showStories:
-            "Show HN"
+            String(localized: "Show HN")
         case .jobStories:
-            "Jobs"
+            String(localized: "Jobs")
         }
     }
 }
@@ -117,6 +119,22 @@ class StoryModel: Equatable, Identifiable {
     /// re-fetching and, crucially, from briefly rendering as an empty placeholder.
     private var isLoaded = false
 
+    /// Why the story couldn't be loaded, if the last attempt failed; cleared by
+    /// one that succeeds. `APIError.notFound` means there's nothing to load:
+    /// the story was deleted or killed (see `isUnavailable`).
+    private(set) var loadError: (any Error)?
+
+    /// Whether the story's details have arrived, so there's something to show.
+    var hasContent: Bool {
+        storyType != .unknown
+    }
+
+    /// Whether the story is gone for good — deleted or killed — rather than
+    /// not loaded yet or failed for a reason a retry might fix.
+    var isUnavailable: Bool {
+        (loadError as? APIError) == .notFound
+    }
+
     init(id: Int) {
         self.id = id
         storyType = .unknown
@@ -133,7 +151,17 @@ class StoryModel: Equatable, Identifiable {
     func fetchData(using api: any HackerNewsService) async {
         // Already populated (e.g. a recycled row) — nothing to do, and the
         // existing values stay on screen with no placeholder flash.
-        guard !isLoaded, let story = await api.getStory(id: id) else { return }
+        guard !isLoaded else { return }
+        let story: StoryDetails
+        do {
+            story = try await api.getStory(id: id)
+        } catch {
+            // A cancelled load (a row scrolled away) isn't a failure; the next
+            // appearance simply tries again.
+            if !error.isCancellation { loadError = error }
+            return
+        }
+        loadError = nil
 
         storyType = story.url == nil ? .text : .link
         url = story.url
@@ -158,8 +186,12 @@ class StoryModel: Equatable, Identifiable {
         isLoaded = false
         await fetchData(using: api)
         // A failed fetch returns before marking the story loaded, but the
-        // values from before are still there and still good.
-        if wasLoaded { isLoaded = true }
+        // values from before are still there and still good, so the story
+        // isn't reported as failed either.
+        if wasLoaded {
+            isLoaded = true
+            loadError = nil
+        }
     }
 
     /// Resolves the cell's thumbnail from the shared cache. Text posts and

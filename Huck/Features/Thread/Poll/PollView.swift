@@ -25,13 +25,20 @@ struct PollView: View {
     /// Counts taps that reach a vote, to drive the haptic.
     @State private var voteTaps = 0
 
+    /// A vote Hacker News didn't take, for the alert that says so.
+    @State private var voteError: VoteError?
+
     init(pollID: Int, optionIDs: [Int]) {
         _poll = State(initialValue: PollModel(pollID: pollID, optionIDs: optionIDs))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if poll.options.isEmpty {
+            if poll.options.isEmpty, let error = poll.loadError {
+                LoadMoreFailureView(error: error) {
+                    await poll.loadOptions(using: api)
+                }
+            } else if poll.options.isEmpty {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -46,6 +53,12 @@ struct PollView: View {
         // bars slide and the outline fades in together with the tap.
         .animation(.snappy, value: poll.totalVotes)
         .sensoryFeedback(.selection, trigger: voteTaps)
+        .sensoryFeedback(.error, trigger: voteError?.id) { _, new in new != nil }
+        .alert("Couldn't Vote", item: $voteError) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { voteError in
+            Text(voteError.error.readerMessage)
+        }
         .task { await poll.loadOptions(using: api) }
         // Re-read whenever the account changes, so signing in from the login
         // sheet brings in the reader's votes, and signing out clears them.
@@ -59,7 +72,14 @@ struct PollView: View {
         return Button {
             requireLogin {
                 voteTaps += 1
-                Task { await poll.toggleVote(on: option, using: api) }
+                Task {
+                    do {
+                        try await poll.toggleVote(on: option, using: api)
+                    } catch {
+                        guard !error.isCancellation else { return }
+                        voteError = VoteError(error: error)
+                    }
+                }
             }
         } label: {
             PollOptionLabel(text: option.text, votes: votes, share: share, isVoted: isVoted)
@@ -86,6 +106,12 @@ struct PollView: View {
         .foregroundStyle(.secondary)
         .padding(.top, 2)
     }
+}
+
+/// A failed vote, identified so each one presents its own alert.
+private struct VoteError: Identifiable {
+    let id = UUID()
+    let error: any Error
 }
 
 /// One option: its wording and count over a bar showing its share.

@@ -17,8 +17,6 @@ struct StoryThumbnailView: View {
     var body: some View {
         ZStack {
             switch status {
-            // case .loading:
-            // ProgressView()
             case let .image(image):
                 image
                     .resizable()

@@ -47,9 +47,37 @@ extension EnvironmentValues {
 ///
 /// `root` brings its own `navigationDestination`s; the detail column handles
 /// `ItemNavigation` itself.
+///
+/// Where the reader was — the leading column's pages and the thread beside
+/// them — is kept in scene storage under `restorationID`, so it's still there
+/// when the system relaunches an app it ended in the background.
 struct ThreadSplitNavigation<Root: View>: View {
     @Binding var path: NavigationPath
-    @ViewBuilder var root: () -> Root
+    /// Whether links opened from outside the app (`LinkRouter`) open here.
+    /// One tab's navigation does it.
+    private let opensRoutedLinks: Bool
+    private let root: () -> Root
+
+    @SceneStorage private var savedPath: Data?
+    @SceneStorage private var savedThread: Data?
+    /// Whether the saved navigation has been put back, which happens once.
+    @State private var hasRestored = false
+
+    /// Optional, so previews of a tab needn't supply one.
+    @Environment(LinkRouter.self) private var linkRouter: LinkRouter?
+
+    init(
+        restorationID: String,
+        path: Binding<NavigationPath>,
+        opensRoutedLinks: Bool = false,
+        @ViewBuilder root: @escaping () -> Root
+    ) {
+        _path = path
+        self.opensRoutedLinks = opensRoutedLinks
+        self.root = root
+        _savedPath = SceneStorage("\(restorationID).path")
+        _savedThread = SceneStorage("\(restorationID).thread")
+    }
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -119,11 +147,45 @@ struct ThreadSplitNavigation<Root: View>: View {
         // Outside `inAppBrowser`, so links to threads followed in the leading
         // column open beside it as well.
         .environment(\.openThread, OpenThreadAction { thread, _ in
-            selectedThread = thread
-            detailPath = NavigationPath()
-            // Collapsed, this is what pushes the thread over the list.
-            preferredCompactColumn = .detail
+            open(thread)
         })
+        .task { restore() }
+        .onChange(of: path) { savedPath = Self.encoded(path) }
+        .onChange(of: selectedThread) { savedThread = selectedThread.flatMap { try? JSONEncoder().encode($0) } }
+        .onChange(of: linkRouter?.pending, initial: true) {
+            guard opensRoutedLinks, let link = linkRouter?.pending else { return }
+            linkRouter?.pending = nil
+            open(link)
+        }
+    }
+
+    /// Shows a thread, or another page, in the detail column.
+    private func open(_ thread: ItemNavigation) {
+        selectedThread = thread
+        detailPath = NavigationPath()
+        // Collapsed, this is what pushes the thread over the list.
+        preferredCompactColumn = .detail
+    }
+
+    /// Puts back the pages and thread saved by an earlier launch. A page that
+    /// no longer decodes — saved by an older version — is simply left out.
+    private func restore() {
+        guard !hasRestored else { return }
+        hasRestored = true
+        if let data = savedPath,
+           let representation = try? JSONDecoder().decode(NavigationPath.CodableRepresentation.self, from: data) {
+            path = NavigationPath(representation)
+        }
+        // A link opened from outside the app wins over where it was left.
+        if selectedThread == nil, let data = savedThread,
+           let thread = try? JSONDecoder().decode(ItemNavigation.self, from: data) {
+            open(thread)
+        }
+    }
+
+    /// The path, as scene storage keeps it; `nil` if a page on it can't be saved.
+    private static func encoded(_ path: NavigationPath) -> Data? {
+        path.codable.flatMap { try? JSONEncoder().encode($0) }
     }
 }
 

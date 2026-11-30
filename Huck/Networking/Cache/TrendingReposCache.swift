@@ -23,7 +23,7 @@ actor TrendingReposCache {
     private var ids: [Int] = []
     private var fetchedAt: Date?
     /// The build in progress, so opens during one share its requests.
-    private var inFlight: Task<[Int], Never>?
+    private var inFlight: Task<[Int], any Error>?
 
     private let algolia: AlgoliaAPIService
     private let storyLists: StoryListCache
@@ -34,36 +34,42 @@ actor TrendingReposCache {
     }
 
     /// The trending repos' story ids, from memory when fresh, otherwise built.
-    func storyIDs() async -> [Int] {
+    /// A failed build falls back to the last ranking, and only throws when
+    /// there's none to fall back to.
+    func storyIDs() async throws -> [Int] {
         if let fetchedAt, Date.now.timeIntervalSince(fetchedAt) < timeToLive {
             return ids
         }
-        if let inFlight { return await inFlight.value }
+        if let inFlight { return try await inFlight.value }
 
         let limit = candidateLimit
         let task = Task { [algolia, storyLists] in
-            await Self.build(candidateLimit: limit, algolia: algolia, storyLists: storyLists)
+            try await Self.build(candidateLimit: limit, algolia: algolia, storyLists: storyLists)
         }
         inFlight = task
-        let built = await task.value
-        inFlight = nil
-        // An empty result is a failed build; keep what was held rather than
-        // caching the failure for the whole time-to-live.
-        guard !built.isEmpty else { return ids }
-        ids = built
-        fetchedAt = .now
-        return built
+        defer { inFlight = nil }
+        do {
+            let built = try await task.value
+            ids = built
+            fetchedAt = .now
+            return built
+        } catch {
+            guard fetchedAt != nil else { throw error }
+            return ids
+        }
     }
 
     private static func build(
         candidateLimit: Int,
         algolia: AlgoliaAPIService,
         storyLists: StoryListCache
-    ) async -> [Int] {
+    ) async throws -> [Int] {
         let now = Date.now
-        async let top = storyLists.ids(for: .topStories)
-        async let show = storyLists.ids(for: .showStories)
-        async let best = storyLists.ids(for: .bestStories)
+        // The feed lists only lift repos already on the front pages, so the
+        // ranking goes ahead without any that couldn't be read.
+        async let top = (try? storyLists.ids(for: .topStories)) ?? []
+        async let show = (try? storyLists.ids(for: .showStories)) ?? []
+        async let best = (try? storyLists.ids(for: .bestStories)) ?? []
         async let hits = algolia.getRecentLinkStories(
             domain: "github.com",
             since: now.addingTimeInterval(-TrendingRepos.window),
@@ -71,7 +77,7 @@ actor TrendingReposCache {
             hitsPerPage: candidateLimit
         )
 
-        let candidates = await hits.compactMap { hit -> TrendingRepos.Candidate? in
+        let candidates = try await hits.compactMap { hit -> TrendingRepos.Candidate? in
             guard let id = Int(hit.objectID), let url = hit.url else { return nil }
             return TrendingRepos.Candidate(
                 id: id,

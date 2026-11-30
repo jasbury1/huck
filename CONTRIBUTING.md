@@ -1,12 +1,14 @@
 # Contributing to Huck
 
-Thanks for helping out. This guide covers setting up the project and what a pull request should include.
+## Reporting bugs
 
-## Before you start
+Huck takes bug reports, not code. If something's broken, [open an issue](https://github.com/jasbury1/huck/issues/new/choose) and include your iPhone model, your iOS version, and the steps that reproduce it. Check the existing issues first, in case it's already been reported.
 
-- **Bugs and ideas** go in [issues](https://github.com/jasbury1/huck/issues). Check the existing issues first to avoid duplicates.
-- **Small fixes** like typos, obvious bugs, and minor polish can go straight to a pull request.
-- **Bigger changes** like new features, redesigns, and refactors should start as an issue. Larger designs are written up in [`docs/proposals/`](docs/proposals/) before the work starts.
+## Pull requests
+
+Huck doesn't accept pull requests or other code contributions. Huck is released under the GPL and also distributed on the App Store, and the App Store's terms add restrictions the GPL doesn't allow. Its copyright holder can publish it there anyway, but only while every line of Huck is theirs, so outside code can't be merged. Pull requests are closed without review.
+
+You're still free to build, study, and modify Huck under the [GPL](LICENSE). The rest of this guide is for doing that.
 
 ## Setup
 
@@ -76,13 +78,13 @@ make format     # fix what can be fixed automatically
 
 The UI tests replay recorded responses, so they never touch Hacker News. If you change a request, re-record the responses with `make record-fixtures`.
 
-## Pull requests
+## Conventions
 
-- Keep each PR to one change, and describe what it does and why. The [PR template](.github/pull_request_template.md) has a short checklist.
-- `make lint test test-ui` should pass. [CI](.github/workflows/ci.yml) runs the same checks on every pull request.
-- For UI changes, check both iPhone and iPad, and both light and dark mode. Include screenshots.
+- `make lint test test-ui` should pass. [CI](.github/workflows/ci.yml) runs the same checks on every push.
+- For UI changes, check a regular iPhone and iPhone Duo, in both light and dark mode.
 - Follow Apple's conventions. Huck aims to look and behave like a native iOS app, so prefer system components to custom ones.
 - Be gentle with Hacker News's servers. Cache what you can, and don't add requests that poll or fan out without a limit.
+- Text people see lives in the string catalog, `Huck/Resources/Localizable.xcstrings`. Error messages follow [`Huck/Networking/README.md`](Huck/Networking/README.md#errors).
 
 ## Releases
 

@@ -44,6 +44,9 @@ struct UserView: View {
     /// Rebuilt whenever the tab is shown so newly-opened stories appear.
     @State private var recentlyViewed: StoryFeed?
 
+    /// A pull-to-refresh that didn't go through, reported over the page.
+    @State private var banner: StatusBannerItem?
+
     init(
         username: String?,
         path: Binding<NavigationPath>,
@@ -192,6 +195,7 @@ struct UserView: View {
             visibleHeight = height
         }
         .refreshable { await refresh(currentTab) }
+        .statusBanner($banner)
         // In a split view's leading column the bar draws no background of its
         // own, so once the tab bar pins, the header would go on scrolling
         // visibly behind the title and buttons. Instead, while pinned, a white
@@ -286,7 +290,9 @@ struct UserView: View {
 
         // Eagerly warm the profile and both default tabs' first pages in
         // parallel, so switching between Posts and Comments feels instant.
-        async let fetchedUser = api.getUser(for: username)
+        // A profile that can't be read leaves the header without karma or a
+        // bio; the tabs, which fail the same way, say why and offer a retry.
+        async let fetchedUser = try? api.getUser(for: username)
         async let loadedPosts: Void = posts.loadMore(using: api)
         async let loadedComments: Void = comments.loadMore(using: api)
         user = await fetchedUser
@@ -298,18 +304,22 @@ struct UserView: View {
     /// Pull-to-refresh: re-fetches the profile (karma and bio) alongside the
     /// tab being pulled. The other tabs keep their pages — they weren't asked
     /// for, and re-fetching them would spend requests on lists not on screen.
+    /// A failure keeps what's on screen, and the banner says so.
     private func refresh(_ tab: ContentTab) async {
         async let fetchedUser: User? = if let username {
-            await api.getUser(for: username)
+            try? await api.getUser(for: username)
         } else {
             nil
         }
-        switch tab {
-        case .posts: await posts?.refresh(using: api)
-        case .comments: await comments?.refresh(using: api)
-        case .recentlyViewed: await refreshRecentlyViewed()
+        do {
+            switch tab {
+            case .posts: try await posts?.refresh(using: api)
+            case .comments: try await comments?.refresh(using: api)
+            case .recentlyViewed: await refreshRecentlyViewed()
+            }
+        } catch {
+            if !error.isCancellation { banner = .refreshFailed(error) }
         }
-        // A failed fetch keeps the profile already on screen.
         if let fetched = await fetchedUser { user = fetched }
     }
 
@@ -328,8 +338,26 @@ struct UserView: View {
         await feed.reload(using: api)
     }
 
-    // MARK: - Header
+    // MARK: - Bio
 
+    /// Length of the fade ramp (opaque → clear) at the bottom of a clipped bio.
+    private let bioFadeHeight: CGFloat = 32
+    /// How far above the bottom edge the fade reaches fully clear.
+    private let bioFadeEndInset: CGFloat = 24
+
+    /// Maximum height of the bio before it clips. A future "Expand" control will
+    /// lift this cap.
+    private let bioMaxHeight: CGFloat = 140
+    /// The bio's full (unclipped) height, measured to decide whether to clip and
+    /// show "Read more".
+    @State private var bioFullHeight: CGFloat = 0
+    /// Whether the full-bio sheet is presented.
+    @State private var showingFullBio = false
+}
+
+// MARK: - Header
+
+extension UserView {
     /// The top of the page, under the large title: karma, bio, and actions.
     /// It scrolls away beneath the navigation bar, leaving the pinned tab bar.
     var profileHeader: some View {
@@ -370,11 +398,6 @@ struct UserView: View {
         }
     }
 
-    /// Length of the fade ramp (opaque → clear) at the bottom of a clipped bio.
-    private let bioFadeHeight: CGFloat = 32
-    /// How far above the bottom edge the fade reaches fully clear.
-    private let bioFadeEndInset: CGFloat = 24
-
     /// Mask for the bio: opaque for a bio that fits, but ramping to clear near the
     /// bottom when it's clipped, softening the cut-off. The clear point sits
     /// `bioFadeEndInset` above the bottom so the text is gone slightly higher up.
@@ -404,15 +427,6 @@ struct UserView: View {
             .font(.headline)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    /// Maximum height of the bio before it clips. A future "Expand" control will
-    /// lift this cap.
-    private let bioMaxHeight: CGFloat = 140
-    /// The bio's full (unclipped) height, measured to decide whether to clip and
-    /// show "Read more".
-    @State private var bioFullHeight: CGFloat = 0
-    /// Whether the full-bio sheet is presented.
-    @State private var showingFullBio = false
 
     var userSummary: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -690,7 +704,8 @@ struct UserView: View {
                     title: "No Comments",
                     systemImage: "bubble.left.and.bubble.right",
                     description: "Comments \(username) posts will show up here."
-                )
+                ),
+                failureTitle: "Couldn't Load Comments"
             ) { comment in
                 UserCommentRow(comment: comment, path: $path) {
                     comments.removeAll { $0.id == comment.id }

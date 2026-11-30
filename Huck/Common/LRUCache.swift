@@ -27,7 +27,7 @@ actor LRUCache<Key: Hashable & Sendable, Value: Sendable> {
     /// Recency order for `entries`; most-recently-used key is last.
     private var lru: [Key] = []
     /// In-progress fetches, so concurrent requests for one key are coalesced.
-    private var inFlight: [Key: Task<Value?, Never>] = [:]
+    private var inFlight: [Key: Task<Value, any Error>] = [:]
     /// Maximum number of completed entries to retain.
     private let capacity: Int
 
@@ -36,26 +36,24 @@ actor LRUCache<Key: Hashable & Sendable, Value: Sendable> {
     }
 
     /// Returns a value, fetching it via `fetch` on a miss. Concurrent calls for the
-    /// same key share one `fetch`.
-    func value(for key: Key, fetch: @escaping @Sendable () async -> Value?) async -> Value? {
+    /// same key share one `fetch`, and its error if it fails. A failure isn't
+    /// cached, so the next call tries again.
+    func value(for key: Key, fetch: @escaping @Sendable () async throws -> Value) async throws -> Value {
         if let value = entries[key] {
             touch(key)
             return value
         }
         // A fetch for this key is already running — await its result.
         if let existing = inFlight[key] {
-            return await existing.value
+            return try await existing.value
         }
         // Cache miss: record the task *before* suspending, so any request arriving
         // during the await coalesces onto it.
-        let task = Task { await fetch() }
+        let task = Task { try await fetch() }
         inFlight[key] = task
-        let value = await task.value
-        inFlight[key] = nil
-
-        if let value {
-            insert(value, for: key)
-        }
+        defer { inFlight[key] = nil }
+        let value = try await task.value
+        insert(value, for: key)
         return value
     }
 

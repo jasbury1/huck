@@ -48,12 +48,33 @@ struct StoryCellView: View {
     /// so this row stays in sync with the story's other views.
     private var displayedScore: Int { storyData.score + interactionStore.scoreDelta(for: storyId) }
 
+    /// The gap between the title and the byline: about a blank line at the
+    /// reader's text size.
+    @ScaledMetric(relativeTo: .body) private var titleSpacing: CGFloat = 30
+
     init(model: StoryModel, path: Binding<NavigationPath>) {
         storyData = model
         _path = path
     }
 
     var body: some View {
+        Group {
+            if storyData.isUnavailable {
+                UnavailableStoryRow()
+            } else if let error = storyData.loadError {
+                FailedStoryRow(error: error) {
+                    await storyData.fetchData(using: api)
+                }
+            } else {
+                storyRow
+            }
+        }
+        .task {
+            await storyData.fetchData(using: api)
+        }
+    }
+
+    private var storyRow: some View {
         HStack {
             if layout == .wide {
                 thumbnailButton
@@ -62,27 +83,30 @@ struct StoryCellView: View {
                     .padding(.trailing, 8)
             }
             VStack(alignment: .leading) {
-                switch storyData.storyType {
-                case .unknown:
-                    titleText
-                case .link, .text:
-                    Button(action: openStory) {
+                Group {
+                    switch storyData.storyType {
+                    case .unknown:
                         titleText
+                    case .link, .text:
+                        Button(action: openStory) {
+                            titleText
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-
-                Text("")
+                .padding(.bottom, titleSpacing)
                 // Clicking the username takes you to that user's page
                 VStack(alignment: .leading) {
                     Button(action: {
                         path.append(ItemNavigation.userProfile(user: storyData.by))
                     }) {
-                        Text("\(storyData.by)")
+                        Text(verbatim: storyData.by)
                             .font(.footnote)
                             .foregroundStyle(.gray)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Posted by \(storyData.by)"))
+                    .accessibilityHint(Text("Shows their profile"))
 
                     // Counts are abbreviated ("1.9K") and each label is held to
                     // one line, so a narrow column — the feed beside a thread on
@@ -103,6 +127,8 @@ struct StoryCellView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(isUpvoted ? Text("Remove Upvote") : Text("Upvote"))
+                        .accessibilityValue(Text("^[\(displayedScore) point](inflect: true)"))
 
                         // Button to view the comments
                         Button(action: {
@@ -118,15 +144,21 @@ struct StoryCellView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Comments"))
+                        .accessibilityValue(Text("\(storyData.commentCount)"))
                         .accessibilityIdentifier("story.comments")
 
                         // Timestamp
-                        Image(systemName: "clock")
-                            .foregroundColor(.gray)
-                        Text(storyData.timestamp.ageString())
-                            .font(.footnote)
-                            .foregroundStyle(.gray)
-                            .fixedSize()
+                        HStack {
+                            Image(systemName: "clock")
+                                .foregroundColor(.gray)
+                            Text(storyData.timestamp.ageString())
+                                .font(.footnote)
+                                .foregroundStyle(.gray)
+                                .fixedSize()
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("Posted \(storyData.timestamp, format: .relative(presentation: .named))"))
 
                         // Share the post's Hacker News page via the share sheet.
                         ShareLink(item: storyData.hackerNewsURL) {
@@ -134,6 +166,7 @@ struct StoryCellView: View {
                                 .foregroundColor(.gray)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Share"))
 
                         // Favorite the post. The heart fills red once favorited;
                         // the action handles login and the toggle.
@@ -144,6 +177,7 @@ struct StoryCellView: View {
                                 .foregroundColor(isFavorited ? .red : .gray)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(isFavorited ? Text("Unfavorite") : Text("Favorite"))
                     }
                 }
             }
@@ -151,9 +185,6 @@ struct StoryCellView: View {
             if layout == .standard {
                 thumbnailButton
             }
-        }
-        .task {
-            await storyData.fetchData(using: api)
         }
     }
 
@@ -210,6 +241,56 @@ struct StoryCellView: View {
         case .unknown:
             break
         }
+    }
+}
+
+/// The row for a story that's been deleted or killed. Hacker News keeps the
+/// id, so it can linger in a collection or a favorites list, but there's
+/// nothing left of it to show.
+private struct UnavailableStoryRow: View {
+    var body: some View {
+        Label("This story is no longer available.", systemImage: "eye.slash")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+    }
+}
+
+/// The row for a story that couldn't be loaded, with a way to try again. The
+/// row also retries by itself each time it scrolls back into view.
+private struct FailedStoryRow: View {
+    let error: any Error
+    let retry: () async -> Void
+
+    @State private var isRetrying = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Couldn't Load Story")
+                    .font(.subheadline.weight(.medium))
+                Text(error.readerMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button {
+                Task {
+                    isRetrying = true
+                    await retry()
+                    isRetrying = false
+                }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .tint(.orange)
+            .disabled(isRetrying)
+            .accessibilityLabel(Text("Try Again"))
+        }
+        .padding(.vertical, 8)
     }
 }
 

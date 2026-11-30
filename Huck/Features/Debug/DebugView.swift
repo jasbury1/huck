@@ -71,7 +71,10 @@ struct DebugView: View {
         } header: {
             Text("Diagnostics")
         } footer: {
-            Text("Crashes, hangs, and daily performance reports from MetricKit, kept on this device. They arrive only on a physical device; to test, run from Xcode and choose Debug › MetricKit › Simulate MetricKit Payloads.")
+            Text("""
+            Crashes, hangs, and daily performance reports from MetricKit, kept on this device. They arrive only \
+            on a physical device; to test, run from Xcode and choose Debug › MetricKit › Simulate MetricKit Payloads.
+            """)
         }
     }
 

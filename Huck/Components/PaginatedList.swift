@@ -18,11 +18,30 @@ struct PaginatedList<Element: Identifiable, Row: View>: View where Element.ID: S
     let feed: PaginatedFeed<Element>
     /// Shown once the feed has finished loading with no items.
     let emptyState: EmptyFeedView
-    @ViewBuilder let row: (Element) -> Row
+    let row: (Element) -> Row
+
+    /// What couldn't load, should the first page fail: "Couldn't Load Comments".
+    let failureTitle: LocalizedStringKey
+
+    init(
+        feed: PaginatedFeed<Element>,
+        emptyState: EmptyFeedView,
+        failureTitle: LocalizedStringKey = "Couldn't Load Results",
+        @ViewBuilder row: @escaping (Element) -> Row
+    ) {
+        self.feed = feed
+        self.emptyState = emptyState
+        self.failureTitle = failureTitle
+        self.row = row
+    }
 
     var body: some View {
-        if feed.items.isEmpty, !feed.hasMore {
+        if feed.isEmpty {
             emptyState
+        } else if feed.items.isEmpty, let error = feed.loadError {
+            LoadFailureView(title: failureTitle, error: error) {
+                await feed.loadMore(using: api)
+            }
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(feed.items) { element in
@@ -34,15 +53,8 @@ struct PaginatedList<Element: Identifiable, Row: View>: View where Element.ID: S
                     }
                     .reportsListRowFrame(id: element.id)
                 }
-                // Only realised (and thus only triggers a load) once the list has
-                // scrolled to the end while more pages remain.
-                if feed.hasMore {
-                    ProgressView()
-                        .padding()
-                        .frame(maxWidth: .infinity)
-                        .onAppear {
-                            Task { await feed.loadMore(using: api) }
-                        }
+                PagingFooter(hasMore: feed.hasMore, error: feed.loadError) {
+                    await feed.loadMore(using: api)
                 }
             }
             // The items are what a scroll position can be restored to.

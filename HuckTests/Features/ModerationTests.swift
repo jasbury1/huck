@@ -23,32 +23,32 @@ struct ModerationTests {
         }
     }
 
-    private func flagAuth(forItem id: Int, onPage html: String) async -> (auth: String, alreadyFlagged: Bool)? {
-        await NewsYCService(transport: PageTransport(html: html)).flagAuth(forItem: id)
+    private func flagAuth(forItem id: Int, onPage html: String) async throws -> (auth: String, alreadyFlagged: Bool)? {
+        try await NewsYCService(transport: PageTransport(html: html)).flagAuth(forItem: id)
     }
 
     @Test func readsAnItemsFlagToken() async throws {
         let html = #"<a href="flag?id=123&amp;auth=abc123&amp;goto=item%3Fid%3D123">flag</a>"#
-        let result = try #require(await flagAuth(forItem: 123, onPage: html))
+        let result = try #require(try await flagAuth(forItem: 123, onPage: html))
         #expect(result.auth == "abc123")
         #expect(!result.alreadyFlagged)
     }
 
     @Test func readsThatAnItemIsAlreadyFlagged() async throws {
         let html = #"<a href="flag?id=123&amp;un=t&amp;auth=abc123&amp;goto=item%3Fid%3D123">unflag</a>"#
-        let result = try #require(await flagAuth(forItem: 123, onPage: html))
+        let result = try #require(try await flagAuth(forItem: 123, onPage: html))
         #expect(result.alreadyFlagged)
     }
 
-    @Test func ignoresAnotherItemsFlagLink() async {
+    @Test func ignoresAnotherItemsFlagLink() async throws {
         // Item 1234's link must not be taken for item 123's.
         let html = #"<a href="flag?id=1234&amp;auth=def456&amp;goto=item%3Fid%3D1234">flag</a>"#
-        #expect(await flagAuth(forItem: 123, onPage: html) == nil)
+        #expect(try await flagAuth(forItem: 123, onPage: html) == nil)
     }
 
-    @Test func findsNoTokenWithoutAFlagLink() async {
+    @Test func findsNoTokenWithoutAFlagLink() async throws {
         // Logged out, or an account without the karma to flag.
-        #expect(await flagAuth(forItem: 123, onPage: "<html></html>") == nil)
+        #expect(try await flagAuth(forItem: 123, onPage: "<html></html>") == nil)
     }
 
     // MARK: Blocked authors

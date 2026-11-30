@@ -28,6 +28,26 @@ final class StoryFeed {
     private(set) var hasMore = true
     /// True while a page fetch is in flight, guarding against overlapping loads.
     private(set) var isLoading = false
+    /// Why the last page load failed, or `nil` if it didn't. Cleared by the
+    /// next load to succeed. With no stories loaded it's the page's failure;
+    /// with some, it's the next page's, shown at the foot of the list.
+    private(set) var loadError: (any Error)?
+
+    /// Whether the first page is still on its way, with nothing yet to show.
+    var isLoadingFirstPage: Bool {
+        isLoading && stories.isEmpty
+    }
+
+    /// Whether the first page failed to load, leaving nothing to show.
+    var firstPageError: (any Error)? {
+        stories.isEmpty ? loadError : nil
+    }
+
+    /// Whether the feed loaded and has no stories at all — as opposed to not
+    /// having loaded them yet, failing to, or the filters hiding them.
+    var isEmpty: Bool {
+        stories.isEmpty && !hasMore && loadError == nil
+    }
 
     /// Zero-based index of the next page to request.
     private var nextPage = 0
@@ -81,7 +101,7 @@ final class StoryFeed {
 
     /// Fetches one page of story ids, from `api` if the source is remote, and
     /// reports whether any remain after it.
-    typealias PageLoader = (_ api: any HackerNewsService, _ page: Int) async -> (ids: [Int], hasMore: Bool)
+    typealias PageLoader = (_ api: any HackerNewsService, _ page: Int) async throws -> (ids: [Int], hasMore: Bool)
     private let loadPage: PageLoader
 
     init(loadPage: @escaping PageLoader) {
@@ -90,49 +110,54 @@ final class StoryFeed {
 
     /// Loads the next page and appends it. The first call (page 0) is the initial
     /// load, so callers never need a separate first-page path. Re-entrant calls
-    /// and calls past the end of the list are no-ops.
+    /// and calls past the end of the list are no-ops. A failure is kept in
+    /// `loadError`, and calling this again retries the same page.
     func loadMore(using api: any HackerNewsService) async {
         guard !isLoading, hasMore else { return }
         isLoading = true
         defer { isLoading = false }
 
-        let result = await loadPage(api, nextPage)
-        stories.append(contentsOf: models(for: result.ids))
-        hasMore = result.hasMore
-        nextPage += 1
+        do {
+            let result = try await loadPage(api, nextPage)
+            loadError = nil
+            stories.append(contentsOf: models(for: result.ids))
+            hasMore = result.hasMore
+            nextPage += 1
+        } catch {
+            if !error.isCancellation { loadError = error }
+            return
+        }
         await loadMissingTitles(using: api)
     }
 
     /// Rebuilds the feed from its first page, reusing existing model instances by
-    /// id so stories still on screen don't flash placeholders. For pull-to-refresh
-    /// and switching a one-page source's parameters (e.g. the main feed's kind).
+    /// id so stories still on screen don't flash placeholders. For sources that
+    /// are re-read rather than re-fetched — collections, hidden stories — and
+    /// for retrying a feed whose first page failed.
     func reload(using api: any HackerNewsService) async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
-
-        let result = await loadPage(api, 0)
-        stories = models(for: result.ids)
-        hasMore = result.hasMore
-        nextPage = 1
-        await loadMissingTitles(using: api)
+        try? await refresh(using: api)
     }
 
-    /// Pull-to-refresh for a remote source: `reload()`, except that an empty
-    /// first page over a populated feed leaves it as it was. The API layer
-    /// reports a failed fetch as an empty page, and a dropped connection
-    /// shouldn't wipe what's already on screen. Local sources (collections,
-    /// hidden stories) can legitimately empty out, so they keep `reload()`.
-    func refresh(using api: any HackerNewsService) async {
+    /// Pull-to-refresh: rebuilds the feed from its first page. If that fails,
+    /// what's on screen stays — a dropped connection shouldn't wipe it — and
+    /// the error is thrown for the caller to report. With nothing on screen,
+    /// the failure is also kept in `loadError`, as the page's own.
+    func refresh(using api: any HackerNewsService) async throws {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
 
-        let result = await loadPage(api, 0)
-        guard !result.ids.isEmpty || stories.isEmpty else { return }
-        stories = models(for: result.ids)
-        hasMore = result.hasMore
-        nextPage = 1
+        do {
+            let result = try await loadPage(api, 0)
+            loadError = nil
+            stories = models(for: result.ids)
+            hasMore = result.hasMore
+            nextPage = 1
+        } catch {
+            if error.isCancellation { return }
+            if stories.isEmpty { loadError = error }
+            throw error
+        }
         await loadMissingTitles(using: api)
     }
 
@@ -217,14 +242,14 @@ extension StoryFeed {
     static func topStories(kind: FeedKind) -> StoryFeed {
         StoryFeed { api, page in
             guard page == 0 else { return ([], false) }
-            return await (api.getStoryIds(kind: kind), false)
+            return try await (api.getStoryIds(kind: kind), false)
         }
     }
 
     /// Stories submitted by a user, paged via Algolia.
     static func userStories(username: String) -> StoryFeed {
         StoryFeed { api, page in
-            await api.getUserStories(username: username, page: page)
+            try await api.getUserStories(username: username, page: page)
         }
     }
 
@@ -235,7 +260,7 @@ extension StoryFeed {
     /// this install.
     static func favorites(username: String, in store: InteractionStore) -> StoryFeed {
         StoryFeed { _, page in
-            await store.favoriteStories(username: username, page: page)
+            try await store.favoriteStories(username: username, page: page)
         }
     }
 
@@ -245,7 +270,7 @@ extension StoryFeed {
     /// reconciles upvote state, as `favorites` does for hearts.
     static func liked(username: String, in store: InteractionStore) -> StoryFeed {
         StoryFeed { _, page in
-            await store.likedStories(username: username, page: page)
+            try await store.likedStories(username: username, page: page)
         }
     }
 
@@ -293,7 +318,7 @@ extension StoryFeed {
     /// Algolia's hourly allowance.
     static func search(_ query: SearchQuery) -> StoryFeed {
         StoryFeed { api, page in
-            await api.searchStoryIds(
+            try await api.searchStoryIds(
                 query: query.text,
                 tags: query.tags,
                 numericFilters: query.numericFilters,

@@ -28,7 +28,7 @@ actor StoryListCache {
 
     private var entries: [FeedKind: Entry] = [:]
     /// Fetches in progress, so a feed opened mid-warm-up shares its request.
-    private var inFlight: [FeedKind: Task<[Int], Never>] = [:]
+    private var inFlight: [FeedKind: Task<[Int], any Error>] = [:]
 
     private let firebase: FirebaseAPIService
 
@@ -36,32 +36,37 @@ actor StoryListCache {
         self.firebase = firebase
     }
 
-    /// The feed's ids, from memory when fresh, otherwise fetched.
-    func ids(for kind: FeedKind) async -> [Int] {
+    /// The feed's ids, from memory when fresh, otherwise fetched. A failed
+    /// fetch falls back to the list already held, however old — a feed that's
+    /// a few minutes stale beats an error — and only throws when there's none.
+    func ids(for kind: FeedKind) async throws -> [Int] {
         if let entry = entries[kind],
            Date.now.timeIntervalSince(entry.fetchedAt) < timeToLive {
             return entry.ids
         }
-        return await fetch(kind)
+        do {
+            return try await fetch(kind)
+        } catch {
+            guard let held = entries[kind]?.ids, !error.isCancellation else { throw error }
+            return held
+        }
     }
 
-    /// Fetches the feed's current ranking regardless of age. If the fetch
-    /// fails, the list already held is returned, so a failed pull-to-refresh
-    /// leaves the feed as it was rather than blank.
-    func refresh(_ kind: FeedKind) async -> [Int] {
-        await fetch(kind)
+    /// Fetches the feed's current ranking regardless of age, for
+    /// pull-to-refresh. Unlike `ids(for:)`, a failure throws even when a list
+    /// is held: the reader asked for the current one, and should hear that
+    /// they didn't get it.
+    func refresh(_ kind: FeedKind) async throws -> [Int] {
+        try await fetch(kind)
     }
 
-    private func fetch(_ kind: FeedKind) async -> [Int] {
-        if let existing = inFlight[kind] { return await existing.value }
+    private func fetch(_ kind: FeedKind) async throws -> [Int] {
+        if let existing = inFlight[kind] { return try await existing.value }
 
-        let task = Task { [firebase] in await firebase.getStoryIdsAsync(kind: kind) }
+        let task = Task { [firebase] in try await firebase.getStoryIdsAsync(kind: kind) }
         inFlight[kind] = task
-        let ids = await task.value
-        inFlight[kind] = nil
-        // An empty list is a failed fetch (every feed has stories); keep
-        // whatever was held before rather than caching the failure.
-        guard !ids.isEmpty else { return entries[kind]?.ids ?? [] }
+        defer { inFlight[kind] = nil }
+        let ids = try await task.value
         entries[kind] = Entry(ids: ids, fetchedAt: .now)
         return ids
     }

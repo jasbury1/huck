@@ -59,7 +59,7 @@ extension String {
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.allSatisfy(\.isWhitespace) ? "" : $0 }
         // The final newline closes the block; it isn't a blank line of code.
-        let trimmed = lines.last == "" ? lines.dropLast() : lines[...]
+        let trimmed = lines.last?.isEmpty == true ? lines.dropLast() : lines[...]
         let sharedIndent = trimmed
             .filter { !$0.isEmpty }
             .map { $0.prefix(while: { $0 == " " }).count }

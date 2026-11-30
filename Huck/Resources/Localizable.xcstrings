@@ -10,9 +10,6 @@
     "(%@)" : {
 
     },
-    "%@" : {
-
-    },
     "%@  %@" : {
       "localizations" : {
         "en" : {
@@ -22,6 +19,9 @@
           }
         }
       }
+    },
+    "%@'s favorites" : {
+
     },
     "%lld" : {
 
@@ -45,6 +45,12 @@
         }
       }
     },
+    "^[%lld comment](inflect: true)" : {
+
+    },
+    "^[%lld point](inflect: true)" : {
+
+    },
     "^[%lld vote](inflect: true)" : {
 
     },
@@ -62,6 +68,9 @@
 
     },
     "1" : {
+
+    },
+    "A news.ycombinator.com link to a story, comment, or profile." : {
 
     },
     "A special thanks to the real Huck for letting me use his name and likeness." : {
@@ -151,6 +160,9 @@
     "Best" : {
 
     },
+    "Best Stories" : {
+
+    },
     "Block" : {
 
     },
@@ -187,6 +199,9 @@
     "Clear Filters" : {
 
     },
+    "Clear Viewing History" : {
+
+    },
     "Clear Viewing History?" : {
 
     },
@@ -208,16 +223,25 @@
     "Collections are saved on this device, not to Hacker News, so they stay put when you sign in or out." : {
 
     },
+    "Comment Options" : {
+
+    },
     "Comments" : {
 
     },
     "Comments %@ posts will show up here." : {
 
     },
+    "Comments can only be deleted shortly after they're posted, and before anyone replies." : {
+      "comment" : "Error message: a comment can no longer be deleted."
+    },
     "Comments you favorite will show up here." : {
 
     },
     "Comments you like will show up here." : {
+
+    },
+    "Community Guidelines" : {
 
     },
     "Composer size" : {
@@ -244,7 +268,25 @@
     "Couldn't Delete Comment" : {
 
     },
+    "Couldn't Favorite" : {
+
+    },
     "Couldn't Flag" : {
+
+    },
+    "Couldn't Load Collection" : {
+
+    },
+    "Couldn't Load Comments" : {
+
+    },
+    "Couldn't Load Results" : {
+
+    },
+    "Couldn't Load Stories" : {
+
+    },
+    "Couldn't Load Story" : {
 
     },
     "Couldn't Open Link" : {
@@ -256,6 +298,24 @@
     "Couldn't Post Comment" : {
 
     },
+    "Couldn't refresh. %@" : {
+      "comment" : "Banner after pull-to-refresh fails; the argument is the reason."
+    },
+    "Couldn't Remove Upvote" : {
+
+    },
+    "Couldn't Search" : {
+
+    },
+    "Couldn't Unfavorite" : {
+
+    },
+    "Couldn't Upvote" : {
+
+    },
+    "Couldn't Vote" : {
+
+    },
     "Counting since %@" : {
 
     },
@@ -265,7 +325,7 @@
     "Create" : {
 
     },
-    "Create an account" : {
+    "Create an Account" : {
 
     },
     "Dark" : {
@@ -379,6 +439,9 @@
     "Flagging asks Hacker News' moderators to review it against the site guidelines." : {
 
     },
+    "Forgot Password?" : {
+
+    },
     "Format Code" : {
 
     },
@@ -391,8 +454,47 @@
     "Hacker News Account" : {
 
     },
+    "Hacker News didn't accept the flag. Try again in a moment." : {
+      "comment" : "Error message: a flag was refused."
+    },
+    "Hacker News didn't accept your comment. You may be posting too quickly. Wait a moment and try again." : {
+      "comment" : "Error message: a comment was refused."
+    },
+    "Hacker News didn't accept your post. You may be posting too quickly, or the title or link may not be allowed. Check them and try again." : {
+      "comment" : "Error message: a submission was refused."
+    },
+    "Hacker News didn't delete the comment. Try again in a moment." : {
+      "comment" : "Error message: deleting a comment was refused."
+    },
+    "Hacker News didn't record your vote. Try again in a moment." : {
+      "comment" : "Error message: a vote was refused."
+    },
+    "Hacker News didn't update your favorites. Try again in a moment." : {
+      "comment" : "Error message: favoriting was refused."
+    },
     "Hacker News FAQ" : {
 
+    },
+    "Hacker News hasn't finished publishing the comment you're replying to. Wait a moment and try again. Your reply is saved." : {
+      "comment" : "Error message: replying to a comment that isn't published yet."
+    },
+    "Hacker News is busy right now. Wait a moment and try again." : {
+      "comment" : "Error message: the server is overloaded or rate limiting."
+    },
+    "Hacker News isn't accepting votes on this anymore." : {
+      "comment" : "Error message: voting has closed on an item."
+    },
+    "Hacker News lets accounts flag once they've earned some karma. You can email the moderators instead." : {
+      "comment" : "Error message: the account can't flag yet."
+    },
+    "Hacker News sent a response Huck didn't understand. Try again later." : {
+      "comment" : "Error message: the server's answer couldn't be read."
+    },
+    "Hacker News took too long to respond. Try again in a moment." : {
+      "comment" : "Error message: a request timed out."
+    },
+    "Hacker News wants to confirm it's you. Sign in once at news.ycombinator.com in Safari, then try again here." : {
+      "comment" : "Error message: Hacker News asked for a captcha."
     },
     "Hidden Stories" : {
 
@@ -403,22 +505,22 @@
     "Hide" : {
 
     },
-    "Hide password" : {
-
-    },
     "Hide Read" : {
 
     },
     "Highlight New Users" : {
 
     },
-    "Hot" : {
+    "Huck can open links to Hacker News stories, comments, and profiles. This link is to somewhere else." : {
 
+    },
+    "Huck couldn't reach Hacker News. Try again in a moment." : {
+      "comment" : "Error message: the server couldn't be reached."
     },
     "Huck is an independent app, not affiliated with Y Combinator or Hacker News in any way." : {
 
     },
-    "Huck is open source. Report a problem or ask a question on GitHub." : {
+    "Huck is open source. Problems are reported as issues on GitHub; include the version below." : {
 
     },
     "Huck, holding a pink ball" : {
@@ -432,6 +534,9 @@
     },
     "iCloud Is Off" : {
 
+    },
+    "It may have been deleted, or the link may be incorrect." : {
+      "comment" : "Error message: a story, comment, or user doesn't exist."
     },
     "It will be removed from Hacker News. This can't be undone." : {
 
@@ -478,7 +583,7 @@
     "Log Out" : {
 
     },
-    "Login" : {
+    "Manage Account" : {
 
     },
     "Mark Read" : {
@@ -502,7 +607,7 @@
     "New Post" : {
 
     },
-    "Newest" : {
+    "New Stories" : {
 
     },
     "No %@ match “%@”." : {
@@ -578,7 +683,19 @@
     "Only show results with at least this many comments." : {
 
     },
+    "Open ${link} in Huck" : {
+
+    },
+    "Open Hacker News Link" : {
+
+    },
     "Open in Thread" : {
+
+    },
+    "Open Link" : {
+
+    },
+    "Opens a link to a Hacker News story, comment, or profile in Huck." : {
 
     },
     "Password" : {
@@ -591,6 +708,12 @@
 
     },
     "Post comment" : {
+
+    },
+    "Posted %@" : {
+
+    },
+    "Posted by %@" : {
 
     },
     "Posting" : {
@@ -611,6 +734,9 @@
     "Preview of your post in the feed" : {
 
     },
+    "Privacy Policy" : {
+
+    },
     "Quote" : {
 
     },
@@ -621,6 +747,9 @@
 
     },
     "Read stories hidden" : {
+
+    },
+    "Reading" : {
 
     },
     "Recently viewed" : {
@@ -645,6 +774,9 @@
 
     },
     "Replying to %@…" : {
+
+    },
+    "Report a Problem" : {
 
     },
     "Reset" : {
@@ -689,10 +821,10 @@
     "Show Metadata" : {
 
     },
-    "Show password" : {
+    "Shows a larger photo" : {
 
     },
-    "Shows a larger photo" : {
+    "Shows their profile" : {
 
     },
     "Shrink composer" : {
@@ -707,11 +839,17 @@
     "Sign in to see your posts, comments, and favorites." : {
 
     },
-    "Signing in" : {
+    "Sign in to vote, comment, and post. Your password goes only to Hacker News; Huck never keeps it." : {
+
+    },
+    "Signing In" : {
 
     },
     "Simulate Failure" : {
 
+    },
+    "Something went wrong. Try again in a moment." : {
+      "comment" : "Error message: a failure with no more specific explanation."
     },
     "Stories" : {
 
@@ -729,6 +867,9 @@
 
     },
     "Story Hidden" : {
+
+    },
+    "Story Unavailable" : {
 
     },
     "Support" : {
@@ -752,10 +893,16 @@
     "Thanks. Hacker News' moderators will take a look." : {
 
     },
+    "The username or password is incorrect." : {
+      "comment" : "Error message: sign-in was rejected."
+    },
     "Their stories and comments are hidden in Huck on this device. Hacker News isn't told." : {
 
     },
     "Theme" : {
+
+    },
+    "These open news.ycombinator.com in Safari." : {
 
     },
     "They stay up to date on your other devices signed in to the same iCloud account." : {
@@ -770,8 +917,11 @@
     "This link has already been posted, so Hacker News counted your submission as an upvote instead." : {
 
     },
-    "This post may have been deleted, or the connection was lost." : {
+    "This story is no longer available." : {
 
+    },
+    "This thread isn't accepting comments. It may be locked or too old to reply to." : {
+      "comment" : "Error message: commenting is closed on a thread."
     },
     "This will remove your list of recently viewed stories. This can't be undone." : {
 
@@ -792,6 +942,12 @@
 
     },
     "Total Requests" : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Trying Again" : {
 
     },
     "Unblock" : {
@@ -824,10 +980,16 @@
     "Users" : {
 
     },
+    "Version" : {
+
+    },
     "View Post" : {
 
     },
     "What would you like to discuss?" : {
+
+    },
+    "Y Combinator's Terms" : {
 
     },
     "You haven't created any collections yet." : {
@@ -835,6 +997,9 @@
     },
     "You won't see their stories or comments. You can unblock them in Settings." : {
 
+    },
+    "You're offline. Check your internet connection and try again." : {
+      "comment" : "Error message: the device has no internet connection."
     },
     "Your Collections" : {
 
@@ -845,7 +1010,16 @@
     "Your comment will be lost." : {
 
     },
+    "Your favorites" : {
+
+    },
     "Your filters are hiding every story here." : {
+
+    },
+    "Your Hacker News session has ended. Sign in again to continue." : {
+      "comment" : "Error message: the user's sign-in has expired."
+    },
+    "Your likes" : {
 
     },
     "Your post will be lost." : {

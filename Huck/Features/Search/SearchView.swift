@@ -197,13 +197,13 @@ struct SearchView: View {
             case nil:
                 prompt
             case let .stories(feed):
-                StoryList(feed: feed, path: $path, emptyState: noResults)
+                StoryList(feed: feed, path: $path, emptyState: noResults, failureTitle: "Couldn't Search")
             case let .comments(feed):
-                PaginatedList(feed: feed, emptyState: noResults) { comment in
+                PaginatedList(feed: feed, emptyState: noResults, failureTitle: "Couldn't Search") { comment in
                     UserCommentRow(comment: comment, path: $path)
                 }
             case let .users(feed):
-                PaginatedList(feed: feed, emptyState: noResults) { user in
+                PaginatedList(feed: feed, emptyState: noResults, failureTitle: "Couldn't Search") { user in
                     UserResultRow(user: user, path: $path)
                 }
             }

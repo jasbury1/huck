@@ -10,7 +10,7 @@ import SwiftUI
 struct TabableContentView: View {
     @State private var currentTab: ContentTab = .posts
 
-    private let title: String
+    private let title: LocalizedStringKey
     /// The story feed shown in the Posts tab (e.g. a user's favorited stories).
     private let postsFeed: StoryFeed
     /// Placeholder shown when the Posts tab has no stories. Caller-supplied so
@@ -28,17 +28,10 @@ struct TabableContentView: View {
 
     private let cardBackgroundColor = Color(UIColor.systemBackground)
 
-    private var availableTabs: [ContentTab] {
-        var tabs: [ContentTab] = [.posts, .comments]
-        // TODO: This is so that this view can later be purposed for the logged in user's profile
-        if false {
-            tabs.append(.recentlyViewed)
-        }
-        return tabs
-    }
+    private let availableTabs: [ContentTab] = [.posts, .comments]
 
     init(
-        title: String,
+        title: LocalizedStringKey,
         postsFeed: StoryFeed,
         postsEmptyState: EmptyFeedView,
         commentsFeed: PaginatedFeed<UserComment>? = nil,
@@ -91,7 +84,11 @@ struct TabableContentView: View {
                 )
             case .comments:
                 if let commentsFeed {
-                    PaginatedList(feed: commentsFeed, emptyState: commentsEmptyState) { comment in
+                    PaginatedList(
+                        feed: commentsFeed,
+                        emptyState: commentsEmptyState,
+                        failureTitle: "Couldn't Load Comments"
+                    ) { comment in
                         UserCommentRow(comment: comment, path: $path) {
                             commentsFeed.removeAll { $0.id == comment.id }
                         }
