@@ -128,7 +128,9 @@ struct StoryCellView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(isUpvoted ? Text("Remove Upvote") : Text("Upvote"))
-                        .accessibilityValue(Text("^[\(displayedScore) point](inflect: true)"))
+                        // A plain number: grammar agreement (`inflect:`) costs too
+                        // much to redo for every row on every redraw.
+                        .accessibilityValue(Text(displayedScore, format: .number))
 
                         // Button to view the comments
                         Button(action: {
@@ -145,7 +147,7 @@ struct StoryCellView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(Text("Comments"))
-                        .accessibilityValue(Text("\(storyData.commentCount)"))
+                        .accessibilityValue(Text(storyData.commentCount, format: .number))
                         .accessibilityIdentifier("story.comments")
 
                         // Timestamp

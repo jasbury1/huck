@@ -76,9 +76,15 @@ final class StoryFeed {
     ///
     /// Filtering is a view over what's loaded rather than a change to it, so
     /// switching a filter off brings stories back without refetching them.
+    ///
+    /// Only filters that judge a story by its id are applied here; those that
+    /// need its details, such as its author, are the row's to apply (see
+    /// `FeedFilter.judgesDetails`), so loading a story never re-filters the
+    /// whole feed.
     var visibleStories: [StoryModel] {
-        stories.filter { story in
-            filters.includes(story, in: filterContext) && matchesSearch(story)
+        let rules = filters.applied.filter { !$0.judgesDetails }
+        return stories.filter { story in
+            rules.allSatisfy { $0.includes(story, in: filterContext) } && matchesSearch(story)
         }
     }
 
@@ -199,12 +205,6 @@ final class StoryFeed {
     /// stories read since the last refresh dropping out with it.
     func updateHiddenIDs(_ ids: Set<Int>) {
         filterContext.hiddenIDs = ids
-    }
-
-    /// Updates which users are blocked, and nothing else in the snapshot — as
-    /// `updateHiddenIDs(_:)` does for hidden stories.
-    func updateBlockedUsernames(_ usernames: Set<String>) {
-        filterContext.blockedUsernames = usernames
     }
 
     /// Warms details and thumbnails for the window of stories following `id`.

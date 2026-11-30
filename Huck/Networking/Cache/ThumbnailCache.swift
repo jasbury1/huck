@@ -44,6 +44,17 @@ actor ThumbnailCache {
     /// Maximum number of completed entries to retain.
     private let capacity = 200
 
+    /// When each page last failed to give a thumbnail. A page that has none,
+    /// or won't load — plain HTTP, a broken certificate, a PDF — fails the
+    /// same way every time, and without this it was asked again by every row
+    /// whose look-ahead covered it: one PDF was fetched 14 times in 3 seconds.
+    private var failures: [URL: Date] = [:]
+
+    /// How long a failure stands before the page is tried again — long enough
+    /// to stop the repeats, short enough that a page that failed only for a
+    /// dropped connection gets its thumbnail on a later visit.
+    private let failureRetryInterval: TimeInterval = 5 * 60
+
     private let transport: any HTTPTransport
 
     init(transport: any HTTPTransport) {
@@ -62,6 +73,10 @@ actor ThumbnailCache {
         if let existing = inFlight[pageURL] {
             return await existing.value
         }
+        // Failed recently: it will again.
+        if hasFailedRecently(pageURL) {
+            return nil
+        }
         // Cache miss: start a fetch and record it *before* suspending, so that
         // any request arriving during the await coalesces onto this same task.
         let task = Task { [transport] in await Self.fetchThumbnail(for: pageURL, via: transport) }
@@ -71,6 +86,8 @@ actor ThumbnailCache {
 
         if let image {
             insert(image, for: pageURL)
+        } else {
+            recordFailure(pageURL)
         }
         return image
     }
@@ -81,8 +98,22 @@ actor ThumbnailCache {
     /// a fetch already cached or in flight. Because the gate is LIFO, this
     /// prefetch work yields to any thumbnail a visible cell requests afterward.
     func prefetch(urls: [URL]) {
-        for url in urls where entries[url] == nil && inFlight[url] == nil {
+        for url in urls where entries[url] == nil && inFlight[url] == nil && !hasFailedRecently(url) {
             Task { _ = await self.thumbnail(for: url) }
+        }
+    }
+
+    private func hasFailedRecently(_ url: URL) -> Bool {
+        guard let failedAt = failures[url] else { return false }
+        return Date.now.timeIntervalSince(failedAt) < failureRetryInterval
+    }
+
+    private func recordFailure(_ url: URL) {
+        failures[url] = .now
+        // Bounded like the images: past twice their number, drop the ones
+        // that have stood their time.
+        if failures.count > capacity * 2 {
+            failures = failures.filter { Date.now.timeIntervalSince($0.value) < failureRetryInterval }
         }
     }
 

@@ -161,7 +161,9 @@ class StoryModel: Equatable, Identifiable {
             if !error.isCancellation { loadError = error }
             return
         }
-        loadError = nil
+        // Only when there was one: writing an observed property, even with
+        // the same value, redraws every view that reads it.
+        if loadError != nil { loadError = nil }
 
         storyType = story.url == nil ? .text : .link
         url = story.url
