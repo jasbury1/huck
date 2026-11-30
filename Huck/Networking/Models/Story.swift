@@ -235,7 +235,11 @@ class StoryModel: Equatable, Identifiable {
         url
     }
 
+    /// Two models are equal when they're the same story. Compared by id alone,
+    /// which never changes: comparing an observed property such as the title
+    /// would make whatever compares stories — a list diffing its rows — depend
+    /// on that property, and redraw as each story's details arrived.
     static func == (lhs: StoryModel, rhs: StoryModel) -> Bool {
-        lhs.title == rhs.title && lhs.id == rhs.id
+        lhs.id == rhs.id
     }
 }

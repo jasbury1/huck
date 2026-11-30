@@ -52,6 +52,12 @@ final class StoryFeed {
     /// Zero-based index of the next page to request.
     private var nextPage = 0
 
+    /// Stories whose author, once their details arrived, turned out to be
+    /// blocked. Recorded by `noteAuthor(_:of:)` as rows load, rather than found
+    /// by reading every story's author in `visibleStories` — which would make
+    /// the feed depend on all of them, and redraw as each one loaded.
+    private(set) var blockedStoryIDs: Set<Int> = []
+
     /// The filters `visibleStories` applies, and the snapshot they judge
     /// against. Set together by `applyFilters(_:context:)`.
     private(set) var filters = FeedFilters()
@@ -77,14 +83,16 @@ final class StoryFeed {
     /// Filtering is a view over what's loaded rather than a change to it, so
     /// switching a filter off brings stories back without refetching them.
     ///
-    /// Only filters that judge a story by its id are applied here; those that
-    /// need its details, such as its author, are the row's to apply (see
-    /// `FeedFilter.judgesDetails`), so loading a story never re-filters the
-    /// whole feed.
+    /// Filters that judge a story by its details, such as its author, are
+    /// applied through `blockedStoryIDs` rather than by reading those details
+    /// here (see `FeedFilter.judgesDetails`), so a story loading never
+    /// re-filters the whole feed.
     var visibleStories: [StoryModel] {
         let rules = filters.applied.filter { !$0.judgesDetails }
         return stories.filter { story in
-            rules.allSatisfy { $0.includes(story, in: filterContext) } && matchesSearch(story)
+            !blockedStoryIDs.contains(story.id)
+                && rules.allSatisfy { $0.includes(story, in: filterContext) }
+                && matchesSearch(story)
         }
     }
 
@@ -205,6 +213,25 @@ final class StoryFeed {
     /// stories read since the last refresh dropping out with it.
     func updateHiddenIDs(_ ids: Set<Int>) {
         filterContext.hiddenIDs = ids
+    }
+
+    /// Updates which users are blocked, and which loaded stories that leaves
+    /// out. Reads the loaded stories' authors here, outside any view's body,
+    /// so the feed doesn't come to depend on them.
+    func updateBlockedUsernames(_ usernames: Set<String>) {
+        filterContext.blockedUsernames = usernames
+        blockedStoryIDs = Set(
+            stories.filter { !$0.by.isEmpty && usernames.contains($0.by) }.map(\.id)
+        )
+    }
+
+    /// Notes a story's author once its details arrive, leaving the story out
+    /// if they're blocked. Changes the feed only then, so the many stories by
+    /// anyone else load without touching it.
+    func noteAuthor(_ author: String, of storyID: Int) {
+        guard filterContext.blockedUsernames.contains(author),
+              !blockedStoryIDs.contains(storyID) else { return }
+        blockedStoryIDs.insert(storyID)
     }
 
     /// Warms details and thumbnails for the window of stories following `id`.

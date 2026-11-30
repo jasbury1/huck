@@ -83,6 +83,31 @@ struct ModerationTests {
         #expect(FeedFilter.blockedUsers.includes(story, in: context))
     }
 
+    @Test func aFeedLeavesOutABlockedAuthorsStoryOnceItsAuthorIsKnown() async throws {
+        let api = try HackerNewsAPI(transport: FixtureTransport(store: #require(FixtureStore.bundled)))
+        let feed = StoryFeed.fixed([1, 2, 3])
+        await feed.loadMore(using: api)
+        feed.updateBlockedUsernames(["troll"])
+
+        // Unknown authors, and authors who aren't blocked, leave the feed alone.
+        feed.noteAuthor("alice", of: 1)
+        #expect(feed.visibleStories.map(\.id) == [1, 2, 3])
+
+        feed.noteAuthor("troll", of: 2)
+        #expect(feed.visibleStories.map(\.id) == [1, 3])
+
+        // Unblocking brings it back.
+        feed.updateBlockedUsernames([])
+        #expect(feed.visibleStories.map(\.id) == [1, 2, 3])
+    }
+
+    @Test func storiesAreEqualByIDAlone() {
+        // Equality mustn't read observed properties such as the title, or a
+        // list comparing its rows would redraw as each story's title arrived.
+        #expect(StoryModel(id: 1) == StoryModel(id: 1))
+        #expect(StoryModel(id: 1) != StoryModel(id: 2))
+    }
+
     @Test func blockingAppliesWithoutBeingSwitchedOn() {
         #expect(FeedFilter.alwaysApplied.contains(.blockedUsers))
         #expect(!FeedFilter.toggleable.contains(.blockedUsers))

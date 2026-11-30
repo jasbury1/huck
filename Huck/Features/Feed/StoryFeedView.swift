@@ -65,6 +65,8 @@ struct StoryFeedView: View {
                     // As each row appears, warm the details and thumbnails of the
                     // rows just below it so they are ready before they scroll in.
                     Task { await feed.prefetchAhead(after: story.id, using: api) }
+                } onAuthorKnown: { author in
+                    feed.noteAuthor(author, of: story.id)
                 }
             }
         }
@@ -106,6 +108,10 @@ struct StoryFeedView: View {
         // switching accounts — so they can't disagree.
         .onChange(of: interactionStore.hiddenIDs) { _, hiddenIDs in
             withAnimation { feed.updateHiddenIDs(hiddenIDs) }
+        }
+        // Likewise for blocking, from a story's menu or Settings.
+        .onChange(of: blockedUsers.usernames) { _, usernames in
+            withAnimation { feed.updateBlockedUsernames(usernames) }
         }
         // A small pull-down reveals the search field (it stays hidden while
         // scrolled, per the drawer's automatic display mode); pulling further
@@ -256,88 +262,87 @@ struct StoryFeedView: View {
     }
 }
 
-/// One story in a feed, with its swipe actions and long-press menu — or no row
-/// at all, when its author is blocked.
+/// One story in a feed, with its swipe actions and long-press menu.
 ///
-/// The blocked-author check is made here, per row, rather than with the feed's
-/// other filters in `StoryFeed.visibleStories`. A story's author only arrives
-/// with its details, so judging it at the feed would make the whole feed depend
-/// on every story's author: each story loading as the reader scrolled re-ran the
-/// feed's body and re-checked every row on screen. Here a story arriving
-/// redraws only its own row.
+/// Always exactly one row: a row that could be nothing makes the list evaluate
+/// every row, on screen or not, to count them. So a blocked author's story is
+/// left out by the feed instead. The row reports the author once the story's
+/// details arrive (`onAuthorKnown`), and the feed changes only if they're
+/// blocked. A story loading therefore redraws its own row, not the feed.
 private struct FeedStoryRow: View {
     let story: StoryModel
     @Binding var path: NavigationPath
     let hide: () -> Void
     let onAppear: () -> Void
+    let onAuthorKnown: (String) -> Void
 
     @Environment(\.upvote) private var upvote
     @Environment(\.favorite) private var favorite
     @Environment(RecentlyViewedStore.self) private var recentlyViewedStore
-    @Environment(BlockedUsersStore.self) private var blockedUsers
 
     var body: some View {
-        // An author not yet known can't be blocked; the row shows until they
-        // arrive.
-        if story.by.isEmpty || !blockedUsers.isBlocked(story.by) {
-            StoryCellView(model: story, path: $path)
-                .onAppear(perform: onAppear)
-                // Trailing swipe hides or marks the story read; a full swipe
-                // hides it. Hide is listed first so it's the full-swipe
-                // action.
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button(action: hide) {
-                        Label("Hide", systemImage: "eye.slash")
-                    }
-                    .tint(.gray)
-                    Button {
-                        // Toggle read state: recording greys the title (as an
-                        // opened story does); removing it marks the story unread.
-                        if recentlyViewedStore.hasViewed(story.id) {
-                            recentlyViewedStore.removeView(story.id)
-                        } else {
-                            recentlyViewedStore.recordView(story.id)
-                        }
-                    } label: {
-                        let isRead = recentlyViewedStore.hasViewed(story.id)
-                        Label(
-                            isRead ? "Mark Unread" : "Mark Read",
-                            systemImage: isRead ? "circle" : "checkmark.circle"
-                        )
-                    }
-                    .tint(.indigo)
+        StoryCellView(model: story, path: $path)
+            .onAppear(perform: onAppear)
+            // An author not yet known can't be blocked; the row shows until
+            // they arrive.
+            .onChange(of: story.by, initial: true) { _, author in
+                if !author.isEmpty { onAuthorKnown(author) }
+            }
+            // Trailing swipe hides or marks the story read; a full swipe
+            // hides it. Hide is listed first so it's the full-swipe
+            // action.
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(action: hide) {
+                    Label("Hide", systemImage: "eye.slash")
                 }
-                // Leading swipe exposes Upvote and Favorite, matching the
-                // comment rows' leading Upvote. Upvote is listed first so a
-                // full swipe triggers it.
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    Button {
-                        upvote(story)
-                    } label: {
-                        Label("Upvote", systemImage: "arrow.up")
+                .tint(.gray)
+                Button {
+                    // Toggle read state: recording greys the title (as an
+                    // opened story does); removing it marks the story unread.
+                    if recentlyViewedStore.hasViewed(story.id) {
+                        recentlyViewedStore.removeView(story.id)
+                    } else {
+                        recentlyViewedStore.recordView(story.id)
                     }
-                    .tint(.orange)
-                    Button {
-                        favorite(story)
-                    } label: {
-                        Label("Favorite", systemImage: "heart")
-                    }
-                    .tint(.red)
+                } label: {
+                    let isRead = recentlyViewedStore.hasViewed(story.id)
+                    Label(
+                        isRead ? "Mark Unread" : "Mark Read",
+                        systemImage: isRead ? "circle" : "checkmark.circle"
+                    )
                 }
-                // Long-press shows the same options as the story's toolbar
-                // ellipsis, plus Hide — the swipe's action, for anyone who
-                // reaches for the menu instead. Hide is the feed's own, so
-                // it's added here rather than to the shared options.
-                .contextMenu {
-                    Group {
-                        StoryOptions(story: story)
-                        Section {
-                            Button("Hide", systemImage: "eye.slash", action: hide)
-                        }
-                    }
-                    // Icons match their text, not the app's orange tint.
-                    .tint(.primary)
+                .tint(.indigo)
+            }
+            // Leading swipe exposes Upvote and Favorite, matching the
+            // comment rows' leading Upvote. Upvote is listed first so a
+            // full swipe triggers it.
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button {
+                    upvote(story)
+                } label: {
+                    Label("Upvote", systemImage: "arrow.up")
                 }
-        }
+                .tint(.orange)
+                Button {
+                    favorite(story)
+                } label: {
+                    Label("Favorite", systemImage: "heart")
+                }
+                .tint(.red)
+            }
+            // Long-press shows the same options as the story's toolbar
+            // ellipsis, plus Hide — the swipe's action, for anyone who
+            // reaches for the menu instead. Hide is the feed's own, so
+            // it's added here rather than to the shared options.
+            .contextMenu {
+                Group {
+                    StoryOptions(story: story)
+                    Section {
+                        Button("Hide", systemImage: "eye.slash", action: hide)
+                    }
+                }
+                // Icons match their text, not the app's orange tint.
+                .tint(.primary)
+            }
     }
 }
