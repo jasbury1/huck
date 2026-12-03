@@ -134,7 +134,9 @@ final class StoryFeed {
         do {
             let result = try await loadPage(api, nextPage)
             loadError = nil
-            stories.append(contentsOf: models(for: result.ids))
+            let newStories = models(for: result.ids)
+            if nextPage == 0 { await prepareFirstScreen(of: newStories, using: api) }
+            stories.append(contentsOf: newStories)
             hasMore = result.hasMore
             nextPage += 1
         } catch {
@@ -164,7 +166,9 @@ final class StoryFeed {
         do {
             let result = try await loadPage(api, 0)
             loadError = nil
-            stories = models(for: result.ids)
+            let newStories = models(for: result.ids)
+            await prepareFirstScreen(of: newStories, using: api)
+            stories = newStories
             hasMore = result.hasMore
             nextPage = 1
         } catch {
@@ -247,6 +251,35 @@ final class StoryFeed {
         let ids = stories[start..<end].map(\.id)
         await api.prefetchStories(ids: ids)
         await api.prefetchThumbnails(ids: ids)
+    }
+
+    /// The longest the first page waits on its first screen before showing
+    /// anyway, with whatever rows are still loading filling in as they arrive.
+    private static let firstScreenDeadline = Duration.seconds(1.5)
+
+    /// Loads the details and thumbnails of the first screen of `stories`
+    /// before they're shown, so the feed appears whole rather than row by row
+    /// while the loading screen stays up. Usually all cache hits after the
+    /// launch warm-up. Gives up waiting at `firstScreenDeadline`, so a slow
+    /// image host can't hold the feed back — the loads carry on regardless,
+    /// and the rows pick them up.
+    private func prepareFirstScreen(of stories: [StoryModel], using api: any HackerNewsService) async {
+        let firstScreen = stories.prefix(HackerNewsAPI.thumbnailPrefetchWindow)
+        let loads = Task {
+            await withTaskGroup(of: Void.self) { group in
+                for story in firstScreen {
+                    group.addTask { await story.fetchData(using: api) }
+                }
+            }
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await loads.value }
+            group.addTask { try? await Task.sleep(for: Self.firstScreenDeadline) }
+            await group.next()
+            // Stops the timer if the loads won; awaiting `loads` doesn't
+            // cancel it, so if the timer won they keep going.
+            group.cancelAll()
+        }
     }
 
     /// Maps ids to retained models, creating one per id that doesn't have an
