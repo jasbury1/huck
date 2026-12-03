@@ -72,6 +72,9 @@ nonisolated struct FirebasePollOptionData: Codable, Sendable {
 /// decode and drop the whole comment.
 nonisolated struct FirebaseCommentData: Codable, Sendable {
     let id: Int
+    /// `comment` for a comment. The endpoint answers for any item, and a
+    /// story decodes here too, so a caller that can't be sure checks this.
+    let type: String?
     let by: String?
     let kids: [Int]?
     let parent: Int?

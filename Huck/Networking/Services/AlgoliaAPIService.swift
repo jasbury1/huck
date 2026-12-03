@@ -137,11 +137,12 @@ struct AlgoliaAPIService {
         tags: [String] = [],
         numericFilters: [String] = [],
         page: Int = 0,
-        hitsPerPage: Int = defaultHitsPerPage
+        hitsPerPage: Int = defaultHitsPerPage,
+        newestFirst: Bool = false
     ) async throws -> (ids: [Int], hasMore: Bool) {
         guard let url = Self.searchURL(
             query: query, tags: tags, numericFilters: numericFilters,
-            page: page, hitsPerPage: hitsPerPage
+            page: page, hitsPerPage: hitsPerPage, newestFirst: newestFirst
         ) else {
             throw APIError.unexpectedResponse
         }
@@ -193,11 +194,12 @@ struct AlgoliaAPIService {
         tags: [String] = [],
         numericFilters: [String] = [],
         page: Int = 0,
-        hitsPerPage: Int = defaultHitsPerPage
+        hitsPerPage: Int = defaultHitsPerPage,
+        newestFirst: Bool = false
     ) async throws -> (comments: [UserComment], hasMore: Bool) {
         guard let url = Self.searchURL(
             query: query, tags: tags, numericFilters: numericFilters,
-            page: page, hitsPerPage: hitsPerPage
+            page: page, hitsPerPage: hitsPerPage, newestFirst: newestFirst
         ) else {
             throw APIError.unexpectedResponse
         }
@@ -222,18 +224,21 @@ struct AlgoliaAPIService {
         return (comments, page + 1 < response.nbPages)
     }
 
-    /// Builds a `/search` URL. `URLComponents` handles the percent-encoding,
-    /// with one correction: it leaves `+` alone, which the server would read as
-    /// a space — and "C++" is an entirely ordinary thing to search Hacker News
-    /// for.
+    /// Builds a search URL: `/search`, ranked by relevance and points, or
+    /// with `newestFirst`, `/search_by_date`. `URLComponents` handles the
+    /// percent-encoding, with one correction: it leaves `+` alone, which the
+    /// server would read as a space — and "C++" is an entirely ordinary thing
+    /// to search Hacker News for.
     static func searchURL(
         query: String,
         tags: [String],
         numericFilters: [String],
         page: Int,
-        hitsPerPage: Int
+        hitsPerPage: Int,
+        newestFirst: Bool = false
     ) -> String? {
-        guard var components = URLComponents(string: "\(baseUri)/search") else { return nil }
+        let endpoint = newestFirst ? "search_by_date" : "search"
+        guard var components = URLComponents(string: "\(baseUri)/\(endpoint)") else { return nil }
         var items = [
             URLQueryItem(name: "query", value: query),
             URLQueryItem(name: "page", value: String(page)),
@@ -259,13 +264,15 @@ struct AlgoliaAPIService {
 
     // MARK: - User feeds
 
-    /// Stories submitted by a user — the same search endpoint, narrowed to one
-    /// author with no query text.
+    /// Stories submitted by a user, newest first — the same search, narrowed
+    /// to one author with no query text. Newest first matters: ranked by
+    /// relevance, a prolific user's recent posts sit pages deep.
     func getUserStoryIds(username: String, page: Int = 0) async throws -> (ids: [Int], hasMore: Bool) {
-        try await searchStoryIds(tags: ["story", "author_\(username)"], page: page, hitsPerPage: 20)
+        try await searchStoryIds(tags: ["story", "author_\(username)"], page: page, hitsPerPage: 20, newestFirst: true)
     }
 
+    /// Comments written by a user, newest first, as `getUserStoryIds`.
     func getUserComments(username: String, page: Int = 0) async throws -> (comments: [UserComment], hasMore: Bool) {
-        try await searchComments(tags: ["comment", "author_\(username)"], page: page, hitsPerPage: 20)
+        try await searchComments(tags: ["comment", "author_\(username)"], page: page, hitsPerPage: 20, newestFirst: true)
     }
 }

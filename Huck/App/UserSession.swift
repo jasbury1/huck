@@ -41,6 +41,16 @@ final class UserSession {
         refresh()
     }
 
+    /// How many comments have been posted from the app this session. The
+    /// profile compares it with the count it last loaded at, to know its
+    /// comments list is missing one.
+    private(set) var postedCommentCount = 0
+
+    /// Records that a comment was just posted. See `postedCommentCount`.
+    func notePostedComment() {
+        postedCommentCount += 1
+    }
+
     /// The signed-in username, or `nil`. Convenience for the common read.
     var username: String? { account?.username }
 

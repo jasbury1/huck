@@ -298,6 +298,7 @@ extension StoryTextView {
             storyId: storyId,
             text: text
         )
+        session.notePostedComment()
         // Show it immediately rather than re-reading the whole thread,
         // and scroll to it — a reply lands at the end of its parent's
         // replies, which is often off screen.

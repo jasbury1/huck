@@ -300,8 +300,69 @@ final class HackerNewsAPI: HackerNewsService {
         try await algolia.getUserStoryIds(username: username, page: page)
     }
 
+    /// A user's comments, newest first. Algolia supplies them in pages, but
+    /// it indexes new comments a while after Hacker News takes them, so the
+    /// first page also reads the user's realtime `submitted` list from
+    /// Firebase and puts any comment newer than Algolia's newest on top — a
+    /// comment just posted shows straight away.
     func getUserComments(username: String, page: Int) async throws -> (comments: [UserComment], hasMore: Bool) {
-        try await algolia.getUserComments(username: username, page: page)
+        guard page == 0 else {
+            return try await algolia.getUserComments(username: username, page: page)
+        }
+        async let submitted = firebase.getUserAsync(username: username)?.submitted
+        let indexed = try await algolia.getUserComments(username: username, page: 0)
+        // Ids rise with time, so anything above Algolia's newest is newer
+        // than all it has. Capped, as each costs requests of its own; the
+        // gap is normally a comment or two.
+        let newestIndexed = indexed.comments.first?.id ?? 0
+        let unindexedIDs = await (submitted ?? [])
+            .prefix { $0 > newestIndexed }
+            .prefix(Self.unindexedCommentLimit)
+        let unindexed = await unindexedComments(ids: Array(unindexedIDs), by: username)
+        return (unindexed + indexed.comments, indexed.hasMore)
+    }
+
+    /// The most items `getUserComments` reads from Firebase to cover what
+    /// Algolia hasn't indexed yet.
+    private static let unindexedCommentLimit = 5
+
+    /// The given items, read from Firebase, that are live comments by
+    /// `username`, newest first. The list they come from mixes in stories,
+    /// which are skipped, as is anything that can't be read.
+    private func unindexedComments(ids: [Int], by username: String) async -> [UserComment] {
+        await withTaskGroup(of: UserComment?.self) { group in
+            for id in ids {
+                group.addTask { await self.unindexedComment(id: id, by: username) }
+            }
+            var comments: [UserComment] = []
+            for await comment in group {
+                if let comment { comments.append(comment) }
+            }
+            return comments.sorted { $0.id > $1.id }
+        }
+    }
+
+    /// One item from `unindexedComments(ids:by:)`, with the story it sits
+    /// under — which a Firebase comment doesn't record, so it's looked up.
+    private func unindexedComment(id: Int, by username: String) async -> UserComment? {
+        guard let item = await firebase.getCommentAsync(id: id),
+              item.type == "comment", item.by == username,
+              item.deleted != true, item.dead != true,
+              let text = item.text, let time = item.time else { return nil }
+        let storyID = try? await threadLocation(ofItem: id).storyID
+        let storyTitle: String? = if let storyID {
+            try? await storyCache.story(id: storyID).title
+        } else {
+            nil
+        }
+        return UserComment(
+            id: id,
+            author: username,
+            text: text.normalizeHtmlText(),
+            storyTitle: storyTitle,
+            storyId: storyID,
+            timestamp: Date(timeIntervalSince1970: TimeInterval(time))
+        )
     }
 
     /// A user's liked (upvoted) stories, most-recent first, for their own

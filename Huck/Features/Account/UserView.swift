@@ -30,6 +30,11 @@ struct UserView: View {
     /// account's pages on screen.
     @State private var feedsUsername: String?
 
+    /// `session.postedCommentCount` when `comments` was last loaded, or `nil`
+    /// before then. Differing on appear means a comment was posted since, and
+    /// the list is refreshed to show it.
+    @State private var commentsPostedCount: Int?
+
     /// What the signed-out "Sign In" card does. The account tab owns the login
     /// sheet — it offers the same action from its toolbar menu — so this view
     /// only reports the tap. Profiles reached from a story always have a
@@ -256,6 +261,7 @@ struct UserView: View {
         // Keyed on `username` so signing in or out reloads in place rather than
         // through a fresh view — which would tear down the login sheet mid-flight.
         .task(id: username) { await loadProfile() }
+        .onAppear { refreshCommentsIfPostedSince() }
         .sheet(isPresented: $showingFullBio) {
             BioSheet(username: username ?? "", about: user?.about ?? "")
         }
@@ -287,6 +293,7 @@ struct UserView: View {
             feedsUsername = username
         }
         guard let posts, let comments else { return }
+        if isCurrentUser { commentsPostedCount = session.postedCommentCount }
 
         // Eagerly warm the profile and both default tabs' first pages in
         // parallel, so switching between Posts and Comments feels instant.
@@ -321,6 +328,17 @@ struct UserView: View {
             if !error.isCancellation { banner = .refreshFailed(error) }
         }
         if let fetched = await fetchedUser { user = fetched }
+    }
+
+    /// Refreshes the comments tab if the reader has posted a comment since it
+    /// last loaded — so going to their profile right after posting shows it.
+    /// The comment comes from Firebase until Algolia indexes it (see
+    /// `HackerNewsAPI.getUserComments`).
+    private func refreshCommentsIfPostedSince() {
+        guard isCurrentUser, let comments, let loadedAt = commentsPostedCount,
+              loadedAt != session.postedCommentCount else { return }
+        commentsPostedCount = session.postedCommentCount
+        Task { try? await comments.refresh(using: api) }
     }
 
     /// Refreshes the recently-viewed feed so it reflects stories opened since the

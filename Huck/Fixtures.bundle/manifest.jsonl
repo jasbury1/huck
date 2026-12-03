@@ -1288,8 +1288,8 @@
 {"key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/47123631.json?print=pretty","status":200,"contentType":"application\/json; charset=utf-8","file":"5ea5afe0c15d01382b58.json"}
 {"status":200,"key":"GET https:\/\/hn.algolia.com\/api\/v1\/users\/pg","file":"2ec2deb0fd04018d8d31.json","contentType":"application\/json"}
 {"file":"2ec2deb0fd04018d8d31.json","status":200,"contentType":"application\/json","key":"GET https:\/\/hn.algolia.com\/api\/v1\/users\/pg"}
-{"contentType":"application\/json","status":200,"key":"GET https:\/\/hn.algolia.com\/api\/v1\/search?hitsPerPage=20&page=0&query=&tags=comment,author_pg","file":"d71e6b8939453822ade4.json"}
-{"contentType":"application\/json","file":"0e852f3051e8e486d4e9.json","key":"GET https:\/\/hn.algolia.com\/api\/v1\/search?hitsPerPage=20&page=0&query=&tags=story,author_pg","status":200}
+{"contentType": "application/json", "status": 200, "key": "GET https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=20&page=0&query=&tags=comment,author_pg", "file": "542fffede76a0732be1b.json"}
+{"contentType": "application/json", "status": 200, "key": "GET https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=20&page=0&query=&tags=story,author_pg", "file": "bc0102a26002c4f1197e.json"}
 {"key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/2608440.json?print=pretty","contentType":"application\/json; charset=utf-8","status":200,"file":"829174219469a1a76773.json"}
 {"key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/3700712.json?print=pretty","status":200,"contentType":"application\/json; charset=utf-8","file":"662f41ba39a3ec1cceec.json"}
 {"status":200,"contentType":"application\/json; charset=utf-8","file":"0a8659f96697e1a84788.json","key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/3481174.json?print=pretty"}
@@ -1312,8 +1312,8 @@
 {"status":200,"file":"4ca0453dabfa790bd8a6.json","key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/6572466.json?print=pretty","contentType":"application\/json; charset=utf-8"}
 {"key":"GET https:\/\/news.ycombinator.com\/favorites?id=pg&p=1","file":"5881e3554beba082768c.html","status":200,"contentType":"text\/html; charset=utf-8"}
 {"contentType":"application\/json","status":200,"file":"2ec2deb0fd04018d8d31.json","key":"GET https:\/\/hn.algolia.com\/api\/v1\/users\/pg"}
-{"contentType":"application\/json","file":"2d40266a99270574c97a.json","key":"GET https:\/\/hn.algolia.com\/api\/v1\/search?hitsPerPage=20&page=1&query=&tags=story,author_pg","status":200}
-{"status":200,"contentType":"application\/json","file":"3288a5f6560d3df1178d.json","key":"GET https:\/\/hn.algolia.com\/api\/v1\/search?hitsPerPage=20&page=1&query=&tags=comment,author_pg"}
+{"contentType": "application/json", "status": 200, "key": "GET https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=20&page=1&query=&tags=story,author_pg", "file": "dabc41d442aabb04bf33.json"}
+{"contentType": "application/json", "status": 200, "key": "GET https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=20&page=1&query=&tags=comment,author_pg", "file": "daf0f9b22eb77016e3ae.json"}
 {"status":200,"contentType":"application\/json; charset=utf-8","key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/37278345.json?print=pretty","file":"e45c143e297dbaec49fd.json"}
 {"status":200,"key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/2434333.json?print=pretty","file":"729289cabf617f6ea531.json","contentType":"application\/json; charset=utf-8"}
 {"status":200,"contentType":"application\/json; charset=utf-8","key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/2619736.json?print=pretty","file":"5e15604959473ce197d8.json"}
@@ -1334,7 +1334,7 @@
 {"file":"9d1d0dced9a8212f4d62.json","contentType":"application\/json; charset=utf-8","key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/5982684.json?print=pretty","status":200}
 {"key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/2420344.json?print=pretty","status":200,"contentType":"application\/json; charset=utf-8","file":"043fae80b4300f473656.json"}
 {"contentType":"application\/json; charset=utf-8","file":"00868821a02ea91569bc.json","status":200,"key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/512145.json?print=pretty"}
-{"key":"GET https:\/\/hn.algolia.com\/api\/v1\/search?hitsPerPage=20&page=2&query=&tags=story,author_pg","contentType":"application\/json","file":"ef95f19a6f41c2064c72.json","status":200}
+{"contentType": "application/json", "status": 200, "key": "GET https://hn.algolia.com/api/v1/search_by_date?hitsPerPage=20&page=2&query=&tags=story,author_pg", "file": "978cfb4f1cc41817d059.json"}
 {"key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/363.json?print=pretty","contentType":"application\/json; charset=utf-8","status":200,"file":"6435a8529dd5529b9c2f.json"}
 {"contentType":"application\/json; charset=utf-8","status":200,"file":"9f315ce977453809c44b.json","key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/5583759.json?print=pretty"}
 {"file":"5646ceaff82f4ea65525.json","key":"GET https:\/\/hacker-news.firebaseio.com\/v0\/item\/1998376.json?print=pretty","contentType":"application\/json; charset=utf-8","status":200}
