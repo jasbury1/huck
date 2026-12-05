@@ -480,8 +480,9 @@ extension UserView {
                     // rendering), so a long bio would overhang and steal the tab
                     // list's scroll gestures. Without it, the Text respects the cap.
                     FormattedTextView(text: about)
-                        // Links take the tint, which is primary outside content.
-                        .themeTint()
+                        // Links take the theme's link color: the accent, unless it
+                        // wouldn't stand out from the text.
+                        .themeLinkTint()
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         // A hidden copy at the same width reports the full height
                         // (`fixedSize` keeps it from being clipped), so we can decide
@@ -808,7 +809,7 @@ struct BioSheet: View {
         NavigationStack {
             ScrollView {
                 FormattedTextView(text: about)
-                    .themeTint()
+                    .themeLinkTint()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }

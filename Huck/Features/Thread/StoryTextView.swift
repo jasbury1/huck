@@ -498,8 +498,9 @@ extension StoryTextView {
                 storyHeader
                 if let text = storyData.text {
                     FormattedTextView(text: text)
-                        // Links take the tint, which is primary outside content.
-                        .themeTint()
+                        // Links take the theme's link color: the accent, unless it
+                        // wouldn't stand out from the text.
+                        .themeLinkTint()
                 }
                 if storyData.isPoll {
                     PollView(pollID: storyId, optionIDs: storyData.pollOptionIDs)

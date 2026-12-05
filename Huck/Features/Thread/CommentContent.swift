@@ -118,8 +118,9 @@ struct CommentContent<Accessory: View>: View {
     private func commentText(_ text: String) -> some View {
         FormattedTextView(text: text, lineLimit: lineLimit)
             .font(.callout)
-            // Links take the tint, which is primary outside content.
-            .themeTint()
+            // Links take the theme's link color: the accent, unless it
+            // wouldn't stand out from the text.
+            .themeLinkTint()
     }
 
     @ViewBuilder

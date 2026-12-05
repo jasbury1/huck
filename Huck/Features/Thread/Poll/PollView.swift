@@ -128,8 +128,9 @@ private struct PollOptionLabel: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(Self.formatted(text))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // Links take the tint, which is primary outside content.
-                .themeTint()
+                // Links take the theme's link color: the accent, unless it
+                // wouldn't stand out from the text.
+                .themeLinkTint()
             Text(votes, format: .number)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)

@@ -22,6 +22,9 @@ nonisolated struct Theme: Sendable {
     /// A switch that's on, if not the accent — for an accent a switch's white
     /// knob would vanish against.
     var switchTint: Color?
+    /// Links in running text, if not the accent — for an accent the text
+    /// around them shares, so they'd read as more of it.
+    var linkTint: Color?
     /// The theme's own surface colors, or `nil` to keep the system's.
     var surfaces: Surfaces?
 
@@ -43,6 +46,7 @@ nonisolated struct Theme: Sendable {
         switch role {
         case .accent: accent
         case .switchAccent: switchTint ?? accent
+        case .link: linkTint ?? accent
         case .background: background
         case .secondaryBackground: secondaryBackground
         case .groupedBackground: groupedBackground
@@ -83,6 +87,7 @@ nonisolated struct ThemeStyle: ShapeStyle {
     enum Role: Sendable {
         case accent
         case switchAccent
+        case link
         case background
         case secondaryBackground
         case groupedBackground
@@ -113,6 +118,11 @@ extension View {
     /// style and the member can't be inferred through it.)
     func themeTint() -> some View {
         tint(ThemeStyle(role: .accent))
+    }
+
+    /// Tints the links in the text inside with the theme's link color.
+    func themeLinkTint() -> some View {
+        tint(ThemeStyle(role: .link))
     }
 
     /// Paints a scrolling screen — a `List`, `Form`, or `ScrollView` — with the
