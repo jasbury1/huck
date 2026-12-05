@@ -26,9 +26,9 @@ struct FavoriteCommentsTests {
 
     @Test func readsAFavoritedCommentWithoutAnHNUserClass() throws {
         let comment = try #require(NewsYCService.comments(in: Self.signedOutRow).first)
-        #expect(comment.id == 49961374)
+        #expect(comment.id == 49_961_374)
         #expect(comment.author == "tomhow")
-        #expect(comment.storyId == 49953288)
+        #expect(comment.storyId == 49_953_288)
         #expect(comment.storyTitle == "Bill Draper has died")
     }
 
