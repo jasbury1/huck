@@ -48,7 +48,7 @@ struct SettingsView: View {
 
     /// The app's theme. Applied at the app's root, not here — this is only
     /// where it's chosen.
-    @AppStorage(AppTheme.storageKey) private var appTheme: AppTheme = .system
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.default
 
     /// Shows the Debug tab. Only offered where `DebugMode.isAvailable`.
     @AppStorage(DebugMode.enabledKey) private var isDebugModeEnabled = false

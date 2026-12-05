@@ -8,21 +8,6 @@
 import SwiftUI
 
 private extension Color {
-    /// Marks the story's submitter on their own comments.
-    ///
-    /// Not plain `.orange`: at this text size, system orange against a light
-    /// background lands around 2:1 contrast, which is muddy for everyone and
-    /// unreadable for anyone who depends on contrast. This darkens it to about
-    /// 4.6:1 there, clearing WCAG AA while still reading as orange rather than
-    /// brown. Only the light appearance is changed — in dark mode the standard
-    /// orange already sits near 10:1 against the background, so darkening it
-    /// would take contrast away rather than add it.
-    static let storySubmitter = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? .systemOrange
-            : UIColor(red: 0.72, green: 0.36, blue: 0, alpha: 1)
-    })
-
     /// Marks a new account, as Hacker News does with its green names.
     ///
     /// Deliberately muted. HN's own green is a bright `#3c963c`, which here
@@ -61,7 +46,8 @@ extension Color {
         if let reader, author == reader {
             .red
         } else if author == storyAuthor {
-            .storySubmitter
+            // The story's submitter, in the app's orange.
+            .orange
         } else if isNewUser {
             .newUser
         } else {

@@ -55,7 +55,7 @@ struct ContentView: View {
     /// content so it reaches every tab, and every sheet and popover presented
     /// from them — those follow the window's scheme, not the view they were
     /// presented from.
-    @AppStorage(AppTheme.storageKey) private var appTheme: AppTheme = .system
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.default
 
     /// Which side story thumbnails sit on, and how large they are, chosen in
     /// Settings.

@@ -14,13 +14,16 @@ import SwiftUI
 /// gets written to `UserDefaults`: renaming a case would silently strand a
 /// choice someone had already made.
 enum AppTheme: String, CaseIterable, Identifiable {
-    /// Follow the system's light/dark setting — the default, and what most
-    /// people want.
+    /// Follow the system's light/dark setting.
     case system
     case light
     case dark
-    /// Dark, on a cool blue-grey rather than black, with a white accent.
+    /// Dark, on a cool blue-grey rather than black, with a white accent. The
+    /// default.
     case coolGrey
+
+    /// The theme until one is chosen in Settings.
+    static let `default` = AppTheme.coolGrey
 
     /// The `@AppStorage` key, shared by the Settings picker and the root that
     /// applies the choice so the two can't drift onto different identifiers.
