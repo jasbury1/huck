@@ -15,14 +15,14 @@ struct FavoriteCommentsTests {
     /// One row of `/favorites?comments=t` as Hacker News serves it signed out:
     /// the author's link carries no `hnuser` class.
     private static let signedOutRow = """
-        <tr class="athing" id="49961374"><td class="ind"></td><td class="default">\
-        <div><span class="comhead"><a href="user?id=tomhow">tomhow</a> \
-        <span class="age" title="2026-10-05T06:35:46"><a href="item?id=49961374">61 days ago</a></span> \
-        <span class="navs"> | <a href="item?id=49961329">parent</a>\
-        <span class="onstory"> |  on: <a href="item?id=49953288" title="Bill Draper has died">Bill Draper has died</a></span>\
-        </span></span></div><br>\
-        <div class="comment"><div class="commtext c00">Please spare us the flouncing.</div></div></td></tr>
-        """
+    <tr class="athing" id="49961374"><td class="ind"></td><td class="default">\
+    <div><span class="comhead"><a href="user?id=tomhow">tomhow</a> \
+    <span class="age" title="2026-10-05T06:35:46"><a href="item?id=49961374">61 days ago</a></span> \
+    <span class="navs"> | <a href="item?id=49961329">parent</a>\
+    <span class="onstory"> |  on: <a href="item?id=49953288" title="Bill Draper has died">Bill Draper has died</a></span>\
+    </span></span></div><br>\
+    <div class="comment"><div class="commtext c00">Please spare us the flouncing.</div></div></td></tr>
+    """
 
     @Test func readsAFavoritedCommentWithoutAnHNUserClass() throws {
         let comment = try #require(NewsYCService.comments(in: Self.signedOutRow).first)
