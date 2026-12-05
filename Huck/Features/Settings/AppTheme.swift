@@ -56,7 +56,8 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .system: Theme(colorScheme: nil)
         case .light: Theme(colorScheme: .light)
         case .dark: Theme(colorScheme: .dark)
-        case .coolGrey: Theme(colorScheme: .dark, accent: .white, surfaces: .coolGrey)
+        // Orange switches, as a white one's knob is lost on its track.
+        case .coolGrey: Theme(colorScheme: .dark, accent: .white, switchTint: .orange, surfaces: .coolGrey)
         }
     }
 }

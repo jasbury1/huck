@@ -17,8 +17,11 @@ import SwiftUI
 nonisolated struct Theme: Sendable {
     /// The scheme to force, or `nil` to follow the system's.
     var colorScheme: ColorScheme?
-    /// Selection, links, toggles, and the app's other highlights.
+    /// Selection, links, and the app's other highlights.
     var accent: Color = .orange
+    /// A switch that's on, if not the accent — for an accent a switch's white
+    /// knob would vanish against.
+    var switchTint: Color?
     /// The theme's own surface colors, or `nil` to keep the system's.
     var surfaces: Surfaces?
 
@@ -39,6 +42,7 @@ nonisolated struct Theme: Sendable {
     func color(for role: ThemeStyle.Role) -> Color {
         switch role {
         case .accent: accent
+        case .switchAccent: switchTint ?? accent
         case .background: background
         case .secondaryBackground: secondaryBackground
         case .groupedBackground: groupedBackground
@@ -78,6 +82,7 @@ nonisolated struct ThemeStyle: ShapeStyle {
     /// What a color is for, each theme deciding its own.
     enum Role: Sendable {
         case accent
+        case switchAccent
         case background
         case secondaryBackground
         case groupedBackground
@@ -123,6 +128,11 @@ extension View {
             }
     }
 
+    /// Draws the toggles inside as switches in the theme's switch color.
+    func themedSwitches() -> some View {
+        toggleStyle(ThemedSwitchToggleStyle())
+    }
+
     /// Gives a list's rows the theme's colors: a grouped list's the row color,
     /// a plain list's none of their own, so the screen's background shows
     /// through — a plain row is otherwise opaque even with the list's own
@@ -132,5 +142,15 @@ extension View {
         listRowBackground(
             Rectangle().fill(grouped ? AnyShapeStyle(.themeGroupedRowBackground) : AnyShapeStyle(.clear))
         )
+    }
+}
+
+/// A standard switch, on in the theme's switch color rather than the tint
+/// around it. See `View.themedSwitches()`.
+private struct ThemedSwitchToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .tint(ThemeStyle(role: .switchAccent))
     }
 }

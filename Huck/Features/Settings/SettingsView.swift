@@ -234,9 +234,10 @@ struct SettingsView: View {
             }
             .themedScreenBackground(grouped: true)
             // Toggles and the picker are content, so they take the theme's
-            // accent; the toolbar and the alert below follow the primary
-            // chrome tint.
+            // accent — its switch color, for the switches; the toolbar and
+            // the alert below follow the primary chrome tint.
             .themeTint()
+            .themedSwitches()
             .navigationTitle("Settings")
             .alert("Clear Viewing History?", isPresented: $isConfirmingClearHistory) {
                 Button("Clear", role: .destructive) {
