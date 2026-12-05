@@ -20,6 +20,10 @@ struct FavoritesView: View {
     /// view is on screen. Kept as a single instance thereafter.
     @State private var favorites: StoryFeed?
 
+    /// The same user's favorited comments, built alongside `favorites` and for
+    /// the same reason — it reconciles through `InteractionStore` too.
+    @State private var favoriteComments: PaginatedFeed<UserComment>?
+
     /// Whether these favorites belong to the logged-in user, which changes the
     /// title from a possessive name to "Your favorites".
     private var isCurrentUser: Bool {
@@ -32,7 +36,7 @@ struct FavoritesView: View {
 
     var body: some View {
         Group {
-            if let favorites {
+            if let favorites, let favoriteComments {
                 TabableContentView(
                     title: title,
                     postsFeed: favorites,
@@ -41,6 +45,7 @@ struct FavoritesView: View {
                         systemImage: "heart",
                         description: "Stories you favorite will show up here."
                     ),
+                    commentsFeed: favoriteComments,
                     commentsEmptyState: EmptyFeedView(
                         title: "No Favorite Comments",
                         systemImage: "bubble.left.and.bubble.right",
@@ -55,6 +60,7 @@ struct FavoritesView: View {
         }
         .task {
             favorites = favorites ?? .favorites(username: username, in: interactionStore)
+            favoriteComments = favoriteComments ?? .favoriteComments(username: username, in: interactionStore)
         }
     }
 }

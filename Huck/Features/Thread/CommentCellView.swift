@@ -107,7 +107,8 @@ struct CommentCellView: View {
                 } else {
                     CommentAgeLabel(timestamp: commentData.timestamp)
                     // Only a comment Hacker News has given an id can be voted
-                    // on; one just posted gets its arrow when the id arrives.
+                    // on or favorited; one just posted gets its arrow and
+                    // heart when the id arrives.
                     // The reader's own comments can't be voted on, but their
                     // score is shown to them instead.
                     if let itemID = commentData.itemID {
@@ -116,6 +117,7 @@ struct CommentCellView: View {
                         } else {
                             CommentUpvoteButton(id: itemID)
                         }
+                        CommentFavoriteButton(id: itemID)
                     }
                     optionsMenu
                 }

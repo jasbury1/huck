@@ -127,6 +127,16 @@ extension PaginatedFeed where Element == UserComment {
         }
     }
 
+    /// A user's favorited comments, scraped from news.ycombinator. Routed
+    /// through `InteractionStore` for the same reason as `likedComments`: the
+    /// reader's own list fills in the hearts on the rows it shows.
+    static func favoriteComments(username: String, in store: InteractionStore) -> PaginatedFeed {
+        PaginatedFeed { _, page in
+            let result = try await store.favoriteComments(username: username, page: page)
+            return (result.comments, result.hasMore)
+        }
+    }
+
     /// Comment search results, paged via Algolia. Comments arrive complete from
     /// the search index — text, author, and the story they sit in — so unlike
     /// story results they need no second fetch to render.

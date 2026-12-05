@@ -233,6 +233,38 @@ struct CommentUpvoteButton: View {
     }
 }
 
+/// A comment's favorite heart, filled red once favorited, as it is on a story
+/// cell. Sits beside the upvote arrow — or the score, on the reader's own
+/// comments, which can be favorited but not voted on.
+struct CommentFavoriteButton: View {
+    let id: Int
+
+    /// Drives the heart's fill. Shared app-wide, as for the arrow.
+    @Environment(InteractionStore.self) private var interactionStore
+    /// Handles the login gate and the toggle; see `storyActionsEnabled()`.
+    @Environment(\.favoriteComment) private var favoriteComment
+
+    private var isFavorited: Bool { interactionStore.isCommentFavorited(id) }
+
+    var body: some View {
+        Button {
+            favoriteComment(id: id)
+        } label: {
+            Image(systemName: isFavorited ? "heart.fill" : "heart")
+                .font(.footnote)
+                .foregroundStyle(isFavorited ? .red : .gray)
+                .symbolEffect(.bounce, value: isFavorited)
+                .frame(
+                    width: CommentHeaderMetrics.controlSize,
+                    height: CommentHeaderMetrics.controlSize
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isFavorited ? "Unfavorite" : "Favorite")
+    }
+}
+
 /// The score on one of the reader's own comments, in place of the upvote
 /// arrow — Hacker News doesn't let anyone vote on their own comment, but does
 /// show its author the points it has earned, and no one else.

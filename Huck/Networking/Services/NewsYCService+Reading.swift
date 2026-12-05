@@ -162,6 +162,13 @@ extension NewsYCService {
         try await commentListPage(path: "upvoted", username: username, page: page)
     }
 
+    /// Scrapes one page of a user's favorited comments —
+    /// `/favorites?comments=t`. Public, unlike `/upvoted`, so it can be read for
+    /// any user. Laid out as the upvoted list is, so it's read the same way.
+    func favoriteComments(username: String, page: Int = 1) async throws -> (comments: [UserComment], hasMore: Bool) {
+        try await commentListPage(path: "favorites", username: username, page: page)
+    }
+
     private func commentListPage(
         path: String,
         username: String,
@@ -229,12 +236,21 @@ extension NewsYCService {
 
         return UserComment(
             id: id,
-            author: Self.firstMatch(in: row, pattern: "class=['\"]hnuser['\"][^>]*>([^<]*)</a>") ?? "",
+            author: Self.commentAuthor(in: row),
             text: Self.htmlUnescaped(text).normalizeHtmlText(),
             storyTitle: storyTitle,
             storyId: storyId,
             timestamp: Self.commentDate(in: row) ?? .now
         )
+    }
+
+    /// Who wrote a comment, from the profile link in its header. Hacker News
+    /// marks that link `hnuser` for a signed-in reader, but not always for
+    /// anyone else, so the header's first profile link stands in.
+    private static func commentAuthor(in row: String) -> String {
+        firstMatch(in: row, pattern: "class=['\"]hnuser['\"][^>]*>([^<]*)</a>")
+            ?? firstMatch(in: row, pattern: "class=['\"]comhead['\"]>\\s*<a href=['\"]user\\?id=[^'\"]*['\"][^>]*>([^<]*)</a>")
+            ?? ""
     }
 
     /// When a comment was posted, from the `age` span's `title`.

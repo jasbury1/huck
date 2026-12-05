@@ -16,12 +16,9 @@ struct TabableContentView: View {
     /// Placeholder shown when the Posts tab has no stories. Caller-supplied so
     /// the wording matches the context (favorites vs. likes).
     private let postsEmptyState: EmptyFeedView
-    /// The comment feed shown in the Comments tab, or `nil` where that list
-    /// doesn't exist yet — favorited comments, which Hacker News keeps on a
-    /// page of their own that nothing here reads. A `nil` feed shows the empty
-    /// state, so the tab stays honest rather than promising a list it can't
-    /// fill.
-    private let commentsFeed: PaginatedFeed<UserComment>?
+    /// The comment feed shown in the Comments tab (e.g. a user's favorited
+    /// comments).
+    private let commentsFeed: PaginatedFeed<UserComment>
     /// Placeholder shown when the Comments tab has no comments.
     private let commentsEmptyState: EmptyFeedView
     @Binding private var path: NavigationPath
@@ -32,7 +29,7 @@ struct TabableContentView: View {
         title: LocalizedStringKey,
         postsFeed: StoryFeed,
         postsEmptyState: EmptyFeedView,
-        commentsFeed: PaginatedFeed<UserComment>? = nil,
+        commentsFeed: PaginatedFeed<UserComment>,
         commentsEmptyState: EmptyFeedView,
         path: Binding<NavigationPath>
     ) {
@@ -51,6 +48,10 @@ struct TabableContentView: View {
             Divider()
             pages
         }
+        // The whole screen, not just each page: the paged tab view stops
+        // short of the safe areas, so the bars above and below would otherwise
+        // sit over the system background rather than the theme's.
+        .themedScreenBackground()
         // The page title lives in the navigation bar — centered, and matching
         // every other pushed screen — rather than in an in-content header.
         .navigationTitle(title)
@@ -81,18 +82,14 @@ struct TabableContentView: View {
                     emptyState: postsEmptyState
                 )
             case .comments:
-                if let commentsFeed {
-                    PaginatedList(
-                        feed: commentsFeed,
-                        emptyState: commentsEmptyState,
-                        failureTitle: "Couldn't Load Comments"
-                    ) { comment in
-                        UserCommentRow(comment: comment, path: $path) {
-                            commentsFeed.removeAll { $0.id == comment.id }
-                        }
+                PaginatedList(
+                    feed: commentsFeed,
+                    emptyState: commentsEmptyState,
+                    failureTitle: "Couldn't Load Comments"
+                ) { comment in
+                    UserCommentRow(comment: comment, path: $path) {
+                        commentsFeed.removeAll { $0.id == comment.id }
                     }
-                } else {
-                    commentsEmptyState
                 }
             case .recentlyViewed:
                 EmptyView()

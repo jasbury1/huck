@@ -9,9 +9,9 @@ import Foundation
 
 /// The user's interaction state, in the shape we persist to disk.
 ///
-/// `hidden` is here so that feature can be added later without a storage
-/// migration — an older file simply decodes it as an empty set. (A separate
-/// `saved` concept is planned for the future.)
+/// Every set decodes as empty when its key is missing, so a set can be added
+/// without a storage migration — see `init(from:)`. (A separate `saved`
+/// concept is planned for the future.)
 struct PersistedInteractions: Codable {
     /// Upvoted *stories*.
     var upvoted: Set<Int> = []
@@ -26,7 +26,27 @@ struct PersistedInteractions: Codable {
     var upvotedComments: Set<Int> = []
 
     var favorited: Set<Int> = []
+
+    /// Favorited *comments*, apart from `favorited` for the same reason
+    /// `upvotedComments` is apart from `upvoted`: `/favorites` lists stories and
+    /// comments separately, and each list's walk replaces only its own set.
+    var favoritedComments: Set<Int> = []
+
     var hidden: Set<Int> = []
+}
+
+extension PersistedInteractions {
+    // Written out rather than synthesized so a set added after a file was
+    // saved decodes as empty. The synthesized decoder requires every key, and
+    // a file that fails to decode is discarded with everything in it.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        upvoted = try container.decodeIfPresent(Set<Int>.self, forKey: .upvoted) ?? []
+        upvotedComments = try container.decodeIfPresent(Set<Int>.self, forKey: .upvotedComments) ?? []
+        favorited = try container.decodeIfPresent(Set<Int>.self, forKey: .favorited) ?? []
+        favoritedComments = try container.decodeIfPresent(Set<Int>.self, forKey: .favoritedComments) ?? []
+        hidden = try container.decodeIfPresent(Set<Int>.self, forKey: .hidden) ?? []
+    }
 }
 
 /// Loads and saves `PersistedInteractions` as JSON in Application Support, one file

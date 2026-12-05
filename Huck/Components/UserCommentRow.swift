@@ -70,6 +70,7 @@ struct UserCommentRow: View {
                 } else {
                     CommentUpvoteButton(id: comment.id)
                 }
+                CommentFavoriteButton(id: comment.id)
                 optionsMenu
             }
         }

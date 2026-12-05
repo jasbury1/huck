@@ -54,6 +54,7 @@ class InteractionStore {
     private var favoritesWalk = ListWalk()
     private var upvotedWalk = ListWalk()
     private var upvotedCommentsWalk = ListWalk()
+    private var favoriteCommentsWalk = ListWalk()
 
     /// Where votes, favorites and the reader's lists are sent and read.
     private let api: any HackerNewsService
@@ -204,6 +205,55 @@ class InteractionStore {
         return result
     }
 
+    // MARK: - Comment favorites
+
+    /// Whether the reader has favorited a comment. Read by every comment row
+    /// to fill its heart.
+    func isCommentFavorited(_ id: Int) -> Bool {
+        interactions.favoritedComments.contains(id)
+    }
+
+    /// Toggles the favorite on a comment: flips local state optimistically,
+    /// calls the API, and rolls back and rethrows if the request fails. No-op
+    /// when logged out (callers route to login first).
+    func toggleCommentFavorite(id: Int) async throws {
+        guard session.isSignedIn else { return }
+
+        let wasFavorited = interactions.favoritedComments.contains(id)
+        setCommentFavorited(!wasFavorited, for: id)
+
+        do {
+            if wasFavorited {
+                try await api.unfavoriteComment(id: id)
+            } else {
+                try await api.favoriteComment(id: id)
+            }
+            persist()
+        } catch {
+            setCommentFavorited(wasFavorited, for: id)
+            Logger.interactions.error("\(wasFavorited ? "Unfavorite" : "Favorite", privacy: .public) on comment \(id, privacy: .public) failed, rolled back: \(error, privacy: .public)")
+            throw error
+        }
+    }
+
+    /// A page of a user's favorited comments for display, most-recent first.
+    ///
+    /// As with `favoriteStories`, the reader's own list is authoritative for
+    /// their favorite state, so each page is folded into the store; another
+    /// user's list says nothing about what the reader has favorited.
+    func favoriteComments(username: String, page: Int = 0) async throws -> (comments: [UserComment], hasMore: Bool) {
+        let result = try await api.getFavoriteComments(username: username, page: page)
+        if username == self.username {
+            reconcile(
+                &favoriteCommentsWalk,
+                page: page,
+                result: (result.comments.map(\.id), result.hasMore),
+                into: \.favoritedComments
+            )
+        }
+        return result
+    }
+
     // MARK: - Hidden stories
 
     /// Stories the reader has hidden from their feeds.
@@ -333,6 +383,14 @@ class InteractionStore {
             interactions.upvotedComments.insert(id)
         } else {
             interactions.upvotedComments.remove(id)
+        }
+    }
+
+    private func setCommentFavorited(_ value: Bool, for id: Int) {
+        if value {
+            interactions.favoritedComments.insert(id)
+        } else {
+            interactions.favoritedComments.remove(id)
         }
     }
 

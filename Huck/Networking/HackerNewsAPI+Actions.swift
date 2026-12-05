@@ -124,22 +124,36 @@ extension HackerNewsAPI {
 
     /// Favorites a story on behalf of the logged-in user.
     func favoriteStory(id: Int) async throws {
-        try await fave(storyId: id, un: false)
+        try await fave(itemId: id, un: false)
     }
 
     /// Removes the logged-in user's favorite from a story.
     func unfavoriteStory(id: Int) async throws {
-        try await fave(storyId: id, un: true)
+        try await fave(itemId: id, un: true)
     }
 
-    private func fave(storyId: Int, un: Bool) async throws {
+    /// Favorites a comment on behalf of the logged-in user.
+    ///
+    /// The same request as favoriting a story, as with votes: the favorite
+    /// link lives on the comment's own page. Their own names for the same
+    /// reason as `upvoteComment(id:)`.
+    func favoriteComment(id: Int) async throws {
+        try await fave(itemId: id, un: false)
+    }
+
+    /// Removes the logged-in user's favorite from a comment.
+    func unfavoriteComment(id: Int) async throws {
+        try await fave(itemId: id, un: true)
+    }
+
+    private func fave(itemId: Int, un: Bool) async throws {
         try Self.requireAuthCookie()
         // Like voting, favoriting needs the item's per-user `auth` token from its
         // page HTML.
-        guard let faveAuth = try await newsYC.faveAuth(forItem: storyId) else {
+        guard let faveAuth = try await newsYC.faveAuth(forItem: itemId) else {
             throw APIError.favoriteFailed
         }
-        try await newsYC.castFave(id: storyId, un: un, auth: faveAuth.auth)
+        try await newsYC.castFave(id: itemId, un: un, auth: faveAuth.auth)
     }
 
     /// A user's favorited stories, most-recent first, paginated. Favorites are
@@ -148,6 +162,14 @@ extension HackerNewsAPI {
     func getFavoriteStories(username: String, page: Int) async throws -> (ids: [Int], hasMore: Bool) {
         // NewsYCService pages the /favorites list 1-based.
         try await newsYC.favoriteStoryIds(username: username, page: page + 1)
+    }
+
+    /// A user's favorited comments, most-recent first, paginated. Public, like
+    /// favorited stories, so this works for any `username`. `page` is 0-based
+    /// to match the other user feeds.
+    func getFavoriteComments(username: String, page: Int) async throws -> (comments: [UserComment], hasMore: Bool) {
+        // NewsYCService pages the /favorites list 1-based.
+        try await newsYC.favoriteComments(username: username, page: page + 1)
     }
 
     // MARK: - Flagging

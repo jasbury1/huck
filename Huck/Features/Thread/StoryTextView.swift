@@ -25,6 +25,7 @@ struct StoryTextView: View {
     @Environment(\.upvote) private var upvote
     @Environment(\.favorite) private var favorite
     @Environment(\.upvoteComment) private var upvoteComment
+    @Environment(\.favoriteComment) private var favoriteComment
     /// Gates commenting and replying, which need an account, behind the same
     /// login sheet the story actions use.
     @Environment(\.requireLogin) private var requireLogin
@@ -313,8 +314,8 @@ extension StoryTextView {
 
     // MARK: - Comment rows
 
-    /// One comment in the thread, with its swipe actions: upvote and reply
-    /// leading, collapse trailing. Collapsed, its controls are off and a tap
+    /// One comment in the thread, with its swipe actions: upvote, favorite
+    /// and reply leading, collapse trailing. Collapsed, its controls are off and a tap
     /// anywhere on it opens the thread again.
     private func commentRow(_ comment: Comment, scrollProxy: ScrollViewProxy) -> some View {
         let collapsed = commentFetcher.isCollapsed(comment)
@@ -344,10 +345,11 @@ extension StoryTextView {
             onDelete: { deleteTarget = comment }
         )
         .padding(.horizontal, 16)
-        // Leading swipe (swipe right) exposes Upvote and Reply.
-        // Upvote is listed first so a full swipe triggers it. It
-        // goes through the same action as the comment's arrow,
-        // so a second swipe removes the vote.
+        // Leading swipe (swipe right) exposes Upvote, Favorite and
+        // Reply, matching a story row's Upvote and Favorite. Upvote
+        // is listed first so a full swipe triggers it. Both go
+        // through the same actions as the comment's arrow and
+        // heart, so a second swipe takes them back.
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             let isUpvoted = interactionStore.isCommentUpvoted(comment.id)
             Button {
@@ -359,6 +361,20 @@ extension StoryTextView {
                 )
             }
             .tint(.orange)
+            // Only once Hacker News has given the comment an id, as
+            // for its heart.
+            if let itemID = comment.itemID {
+                let isFavorited = interactionStore.isCommentFavorited(itemID)
+                Button {
+                    favoriteComment(id: itemID)
+                } label: {
+                    Label(
+                        isFavorited ? "Unfavorite" : "Favorite",
+                        systemImage: isFavorited ? "heart.slash" : "heart"
+                    )
+                }
+                .tint(.red)
+            }
             Button {
                 // Opens the composer with this comment as
                 // its target, behind the same login gate as

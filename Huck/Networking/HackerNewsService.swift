@@ -91,6 +91,8 @@ protocol HackerNewsService: Sendable {
     func getLikedComments(username: String, page: Int) async throws -> (comments: [UserComment], hasMore: Bool)
     /// A user's public favorites.
     func getFavoriteStories(username: String, page: Int) async throws -> (ids: [Int], hasMore: Bool)
+    /// A user's public favorited comments.
+    func getFavoriteComments(username: String, page: Int) async throws -> (comments: [UserComment], hasMore: Bool)
     /// The points on one of the signed-in user's own comments.
     func ownCommentScore(id: Int, username: String) async -> Int?
 
@@ -102,6 +104,8 @@ protocol HackerNewsService: Sendable {
     func unvoteComment(id: Int) async throws
     func favoriteStory(id: Int) async throws
     func unfavoriteStory(id: Int) async throws
+    func favoriteComment(id: Int) async throws
+    func unfavoriteComment(id: Int) async throws
 
     // MARK: Flagging
 
