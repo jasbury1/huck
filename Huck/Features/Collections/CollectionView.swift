@@ -35,24 +35,29 @@ struct CollectionView: View {
         Group {
             if let feed {
                 List {
-                    ForEach(feed.stories) { story in
-                        StoryCellView(model: story, path: $path)
-                            .onAppear {
-                                Task { await feed.prefetchAhead(after: story.id, using: api) }
-                            }
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    collectionsStore.removeStory(story.id, from: collectionID)
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
+                    // Rows leave the theme's background showing through.
+                    Group {
+                        ForEach(feed.stories) { story in
+                            StoryCellView(model: story, path: $path)
+                                .onAppear {
+                                    Task { await feed.prefetchAhead(after: story.id, using: api) }
                                 }
-                                // Explicit, or the inherited tint wins over
-                                // the destructive role's red.
-                                .tint(.red)
-                            }
+                                .swipeActions(edge: .trailing) {
+                                    Button(role: .destructive) {
+                                        collectionsStore.removeStory(story.id, from: collectionID)
+                                    } label: {
+                                        Label("Remove", systemImage: "trash")
+                                    }
+                                    // Explicit, or the inherited tint wins over
+                                    // the destructive role's red.
+                                    .tint(.red)
+                                }
+                        }
                     }
+                    .themedRowBackground(grouped: false)
                 }
                 .listStyle(.plain)
+                .themedScreenBackground()
                 .overlay {
                     if feed.stories.isEmpty, !feed.hasMore {
                         EmptyFeedView(

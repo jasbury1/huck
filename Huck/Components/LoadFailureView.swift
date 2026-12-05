@@ -80,9 +80,9 @@ private struct RetryButton: View {
                 }
         }
         .disabled(isRetrying)
-        // Content, so it takes the app's orange rather than the chrome's
+        // Content, so it takes the theme's accent rather than the chrome's
         // primary.
-        .tint(.orange)
+        .themeTint()
         .accessibilityLabel(isRetrying ? Text("Trying Again") : Text("Try Again"))
     }
 }

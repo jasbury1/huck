@@ -102,6 +102,7 @@ struct StoryTextView: View {
         // the same proxy.
         ScrollViewReader { proxy in
             content(scrollProxy: proxy)
+                .themedScreenBackground()
         }
     }
 
@@ -228,13 +229,13 @@ extension StoryTextView {
                 systemImage: "eye.slash",
                 description: Text(APIError.notFound.readerMessage)
             )
-            .background(Color(.systemBackground))
+            .background(.themeBackground)
         } else if !storyData.hasContent, commentFetcher.comments.isEmpty,
                   let error = storyData.loadError {
             LoadFailureView(title: "Couldn't Load Story", error: error) {
                 await load()
             }
-            .background(Color(.systemBackground))
+            .background(.themeBackground)
         }
     }
 
@@ -482,7 +483,7 @@ extension StoryTextView {
                 if let text = storyData.text {
                     FormattedTextView(text: text)
                         // Links take the tint, which is primary outside content.
-                        .tint(.orange)
+                        .themeTint()
                 }
                 if storyData.isPoll {
                     PollView(pollID: storyId, optionIDs: storyData.pollOptionIDs)

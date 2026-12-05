@@ -327,7 +327,7 @@ private struct FailedStoryRow: View {
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.circle)
-            .tint(.orange)
+            .themeTint()
             .disabled(isRetrying)
             .accessibilityLabel(Text("Try Again"))
         }

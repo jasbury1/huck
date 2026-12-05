@@ -205,7 +205,7 @@ private struct SidebarColumnBackgroundModifier: ViewModifier {
         if isSidebarColumnRoot {
             content
                 .scrollContentBackground(.hidden)
-                .background(Color(.systemGroupedBackground))
+                .background(.themeGroupedBackground)
         } else {
             content
         }

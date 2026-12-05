@@ -58,7 +58,7 @@ struct CollectionsInfoView: View {
             }
         } icon: {
             Image(systemName: systemImage)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.themeAccent)
         }
     }
 }

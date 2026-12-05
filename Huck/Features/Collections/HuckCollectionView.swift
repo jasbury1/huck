@@ -23,14 +23,19 @@ struct HuckCollectionView: View {
         Group {
             if let feed {
                 List {
-                    ForEach(feed.stories) { story in
-                        StoryCellView(model: story, path: $path)
-                            .onAppear {
-                                Task { await feed.prefetchAhead(after: story.id, using: api) }
-                            }
+                    // Rows leave the theme's background showing through.
+                    Group {
+                        ForEach(feed.stories) { story in
+                            StoryCellView(model: story, path: $path)
+                                .onAppear {
+                                    Task { await feed.prefetchAhead(after: story.id, using: api) }
+                                }
+                        }
                     }
+                    .themedRowBackground(grouped: false)
                 }
                 .listStyle(.plain)
+                .themedScreenBackground()
                 .overlay {
                     if let error = feed.firstPageError {
                         LoadFailureView(title: "Couldn't Load Collection", error: error) {

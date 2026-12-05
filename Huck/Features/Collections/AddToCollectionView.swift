@@ -23,38 +23,43 @@ struct AddToCollectionView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(collectionsStore.collections) { collection in
-                        Button {
-                            toggle(collection)
-                        } label: {
-                            HStack {
-                                Label(collection.name, systemImage: "folder")
-                                Spacer()
-                                if collectionsStore.collection(collection.id, contains: story.id) {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(.orange)
-                                        .fontWeight(.semibold)
+                // Every section takes the theme's row color.
+                Group {
+                    Section {
+                        ForEach(collectionsStore.collections) { collection in
+                            Button {
+                                toggle(collection)
+                            } label: {
+                                HStack {
+                                    Label(collection.name, systemImage: "folder")
+                                    Spacer()
+                                    if collectionsStore.collection(collection.id, contains: story.id) {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(.themeAccent)
+                                            .fontWeight(.semibold)
+                                    }
                                 }
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .foregroundStyle(.primary)
                         }
-                        .foregroundStyle(.primary)
+                    } footer: {
+                        if collectionsStore.collections.isEmpty {
+                            Text("You haven't created any collections yet.")
+                        }
                     }
-                } footer: {
-                    if collectionsStore.collections.isEmpty {
-                        Text("You haven't created any collections yet.")
-                    }
-                }
 
-                if collectionsStore.canCreateCollection {
-                    Button {
-                        isNamingNewCollection = true
-                    } label: {
-                        Label("New Collection", systemImage: "plus")
+                    if collectionsStore.canCreateCollection {
+                        Button {
+                            isNamingNewCollection = true
+                        } label: {
+                            Label("New Collection", systemImage: "plus")
+                        }
                     }
                 }
+                .themedRowBackground()
             }
+            .themedScreenBackground(grouped: true)
             .navigationTitle("Add to Collection")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

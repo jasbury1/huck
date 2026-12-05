@@ -133,7 +133,7 @@ struct CommentContent<Accessory: View>: View {
         FormattedTextView(text: text, lineLimit: lineLimit)
             .font(.callout)
             // Links take the tint, which is primary outside content.
-            .tint(.orange)
+            .themeTint()
     }
 
     @ViewBuilder

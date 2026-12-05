@@ -27,7 +27,7 @@ struct StatusBanner: View {
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .font(.subheadline.weight(.semibold))
-                    .tint(.orange)
+                    .themeTint()
             }
         }
         .padding(.horizontal, 18)

@@ -22,7 +22,9 @@ struct StoryThumbnailView: View {
                     .resizable()
                     .scaledToFill()
             case .text:
-                Color(.systemGray6)
+                // The secondary background, which in the system's themes is
+                // `systemGray6`.
+                Rectangle().fill(.themeSecondaryBackground)
                 Image(systemName: "text.alignleft")
                     .resizable()
                     .scaledToFit()

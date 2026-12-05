@@ -58,19 +58,24 @@ struct StoryFeedView: View {
 
     var body: some View {
         List {
-            ForEach(feed.visibleStories) { story in
-                FeedStoryRow(story: story, path: $path) {
-                    hide(story)
-                } onAppear: {
-                    // As each row appears, warm the details and thumbnails of the
-                    // rows just below it so they are ready before they scroll in.
-                    Task { await feed.prefetchAhead(after: story.id, using: api) }
-                } onAuthorKnown: { author in
-                    feed.noteAuthor(author, of: story.id)
+            // Rows leave the theme's background showing through.
+            Group {
+                ForEach(feed.visibleStories) { story in
+                    FeedStoryRow(story: story, path: $path) {
+                        hide(story)
+                    } onAppear: {
+                        // As each row appears, warm the details and thumbnails of the
+                        // rows just below it so they are ready before they scroll in.
+                        Task { await feed.prefetchAhead(after: story.id, using: api) }
+                    } onAuthorKnown: { author in
+                        feed.noteAuthor(author, of: story.id)
+                    }
                 }
             }
+            .themedRowBackground(grouped: false)
         }
         .listStyle(.plain)
+        .themedScreenBackground()
         // The reader's filters have hidden everything loaded. Said plainly, with
         // the way back, rather than left as a blank screen.
         .overlay {
@@ -91,7 +96,7 @@ struct StoryFeedView: View {
                     Button("Show All Stories") {
                         filters = FeedFilters()
                     }
-                    .tint(.orange)
+                    .themeTint()
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             } else if feed.isSearchEmpty {

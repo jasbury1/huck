@@ -17,33 +17,38 @@ struct DebugView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    LabeledContent("Total Requests") {
-                        countText(metrics.total)
-                    }
-                } footer: {
-                    Text("Counting since \(metrics.countingSince.formatted(date: .omitted, time: .standard))")
-                }
-
-                ForEach(APISource.allCases) { source in
+                // Every section takes the theme's row color.
+                Group {
                     Section {
-                        LabeledContent {
-                            countText(metrics.total(for: source))
-                        } label: {
-                            Label(source.title, systemImage: source.systemImage)
-                                .fontWeight(.semibold)
+                        LabeledContent("Total Requests") {
+                            countText(metrics.total)
                         }
-                        ForEach(metrics.endpoints(for: source), id: \.name) { endpoint in
-                            LabeledContent(endpoint.name) {
-                                countText(endpoint.count)
+                    } footer: {
+                        Text("Counting since \(metrics.countingSince.formatted(date: .omitted, time: .standard))")
+                    }
+
+                    ForEach(APISource.allCases) { source in
+                        Section {
+                            LabeledContent {
+                                countText(metrics.total(for: source))
+                            } label: {
+                                Label(source.title, systemImage: source.systemImage)
+                                    .fontWeight(.semibold)
                             }
-                            .padding(.leading)
+                            ForEach(metrics.endpoints(for: source), id: \.name) { endpoint in
+                                LabeledContent(endpoint.name) {
+                                    countText(endpoint.count)
+                                }
+                                .padding(.leading)
+                            }
                         }
                     }
-                }
 
-                diagnosticsSection
+                    diagnosticsSection
+                }
+                .themedRowBackground()
             }
+            .themedScreenBackground(grouped: true)
             .navigationTitle("Debug")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {

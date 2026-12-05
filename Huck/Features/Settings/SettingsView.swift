@@ -46,9 +46,9 @@ struct SettingsView: View {
     @AppStorage(ReadingSettings.formatsQuotesKey) private var formatsQuotes = true
     @AppStorage(ReadingSettings.highlightsNewUsersKey) private var highlightsNewUsers = true
 
-    /// Light/dark override. Applied at the app's root, not here — this is only
+    /// The app's theme. Applied at the app's root, not here — this is only
     /// where it's chosen.
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @AppStorage(AppTheme.storageKey) private var appTheme: AppTheme = .system
 
     /// Shows the Debug tab. Only offered where `DebugMode.isAvailable`.
     @AppStorage(DebugMode.enabledKey) private var isDebugModeEnabled = false
@@ -76,161 +76,167 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section("Activity") {
-                    NavigationLink(value: SettingsPage.hiddenStories) {
-                        Label {
-                            Text("Hidden Stories")
-                        } icon: {
-                            SettingsIcon(systemImage: "eye.slash", color: .gray)
+                // Every section takes the theme's row color.
+                Group {
+                    Section("Activity") {
+                        NavigationLink(value: SettingsPage.hiddenStories) {
+                            Label {
+                                Text("Hidden Stories")
+                            } icon: {
+                                SettingsIcon(systemImage: "eye.slash", color: .gray)
+                            }
+                        }
+                        .badge(interactionStore.hiddenIDs.count)
+                        NavigationLink(value: SettingsPage.blockedUsers) {
+                            Label {
+                                Text("Blocked Users")
+                            } icon: {
+                                SettingsIcon(systemImage: "person.slash", color: .red)
+                            }
+                        }
+                        .badge(blockedUsers.usernames.count)
+                        SettingsRow(
+                            title: "Clear Viewing History",
+                            systemImage: "clock.arrow.circlepath",
+                            iconColor: .orange
+                        ) {
+                            isConfirmingClearHistory = true
                         }
                     }
-                    .badge(interactionStore.hiddenIDs.count)
-                    NavigationLink(value: SettingsPage.blockedUsers) {
-                        Label {
-                            Text("Blocked Users")
-                        } icon: {
-                            SettingsIcon(systemImage: "person.slash", color: .red)
-                        }
-                    }
-                    .badge(blockedUsers.usernames.count)
-                    SettingsRow(
-                        title: "Clear Viewing History",
-                        systemImage: "clock.arrow.circlepath",
-                        iconColor: .orange
-                    ) {
-                        isConfirmingClearHistory = true
-                    }
-                }
 
-                Section("Appearance") {
-                    // The badge tracks the selection, so the row reads as the
-                    // current appearance at a glance.
-                    SettingsMenuPicker(
-                        title: "Theme",
-                        systemImage: appearance.systemImage,
-                        color: .indigo,
-                        selection: $appearance
-                    )
-                }
-
-                Section {
-                    Toggle(isOn: $displayStoryDomain) {
-                        Label {
-                            Text("Display Story Domain")
-                        } icon: {
-                            SettingsIcon(systemImage: "globe", color: .blue)
-                        }
-                    }
-                    SettingsMenuPicker(
-                        title: "Thumbnail Size",
-                        systemImage: "photo",
-                        color: .orange,
-                        selection: $thumbnailSize
-                    )
-                    // Nothing to place while thumbnails are hidden.
-                    if thumbnailSize != .hidden {
+                    Section("Appearance") {
+                        // The badge tracks the selection, so the row reads as the
+                        // current theme at a glance.
                         SettingsMenuPicker(
-                            title: "Thumbnail Position",
-                            systemImage: thumbnailPosition.systemImage,
-                            color: .green,
-                            selection: $thumbnailPosition
+                            title: "Theme",
+                            systemImage: appTheme.systemImage,
+                            color: .indigo,
+                            selection: $appTheme
                         )
                     }
-                } header: {
-                    Text("Feed Appearance")
-                }
 
-                Section {
-                    Toggle(isOn: $formatsCode) {
-                        Label {
-                            Text("Format Code")
-                        } icon: {
-                            SettingsIcon(systemImage: "chevron.left.forwardslash.chevron.right", color: .teal)
-                        }
-                    }
-                    Toggle(isOn: $formatsQuotes) {
-                        Label {
-                            Text("Format Quotes")
-                        } icon: {
-                            SettingsIcon(systemImage: "quote.opening", color: .purple)
-                        }
-                    }
-                    Toggle(isOn: $highlightsNewUsers) {
-                        Label {
-                            Text("Highlight New Users")
-                        } icon: {
-                            SettingsIcon(systemImage: "person.badge.clock", color: .green)
-                        }
-                    }
-                } header: {
-                    Text("Comments")
-                }
-
-                HackerNewsAccountSection()
-
-                SupportSection()
-
-                Section("Acknowledgements") {
-                    HuckAcknowledgement()
-                }
-
-                Section {
-                    LabeledContent("Version", value: BuildConfiguration.version)
-                        // Selectable, so it can be pasted into a bug report.
-                        .textSelection(.enabled)
-                }
-
-                if DebugMode.isAvailable {
                     Section {
-                        Toggle(isOn: $isDebugModeEnabled) {
+                        Toggle(isOn: $displayStoryDomain) {
                             Label {
-                                Text("Debug Mode")
+                                Text("Display Story Domain")
                             } icon: {
-                                SettingsIcon(systemImage: "ladybug", color: .gray)
+                                SettingsIcon(systemImage: "globe", color: .blue)
+                            }
+                        }
+                        SettingsMenuPicker(
+                            title: "Thumbnail Size",
+                            systemImage: "photo",
+                            color: .orange,
+                            selection: $thumbnailSize
+                        )
+                        // Nothing to place while thumbnails are hidden.
+                        if thumbnailSize != .hidden {
+                            SettingsMenuPicker(
+                                title: "Thumbnail Position",
+                                systemImage: thumbnailPosition.systemImage,
+                                color: .green,
+                                selection: $thumbnailPosition
+                            )
+                        }
+                    } header: {
+                        Text("Feed Appearance")
+                    }
+
+                    Section {
+                        Toggle(isOn: $formatsCode) {
+                            Label {
+                                Text("Format Code")
+                            } icon: {
+                                SettingsIcon(systemImage: "chevron.left.forwardslash.chevron.right", color: .teal)
+                            }
+                        }
+                        Toggle(isOn: $formatsQuotes) {
+                            Label {
+                                Text("Format Quotes")
+                            } icon: {
+                                SettingsIcon(systemImage: "quote.opening", color: .purple)
+                            }
+                        }
+                        Toggle(isOn: $highlightsNewUsers) {
+                            Label {
+                                Text("Highlight New Users")
+                            } icon: {
+                                SettingsIcon(systemImage: "person.badge.clock", color: .green)
                             }
                         }
                     } header: {
-                        Text("Developer")
-                    } footer: {
-                        Text("Adds a Debug tab with counts of every API request the app makes.")
+                        Text("Comments")
+                    }
+
+                    HackerNewsAccountSection()
+
+                    SupportSection()
+
+                    Section("Acknowledgements") {
+                        HuckAcknowledgement()
                     }
 
                     Section {
-                        Toggle(isOn: dryRunBinding) {
-                            Label {
-                                Text("Dry Run")
-                            } icon: {
-                                SettingsIcon(systemImage: "testtube.2", color: .gray)
+                        LabeledContent("Version", value: BuildConfiguration.version)
+                            // Selectable, so it can be pasted into a bug report.
+                            .textSelection(.enabled)
+                    }
+
+                    if DebugMode.isAvailable {
+                        Section {
+                            Toggle(isOn: $isDebugModeEnabled) {
+                                Label {
+                                    Text("Debug Mode")
+                                } icon: {
+                                    SettingsIcon(systemImage: "ladybug", color: .gray)
+                                }
                             }
+                        } header: {
+                            Text("Developer")
+                        } footer: {
+                            Text("Adds a Debug tab with counts of every API request the app makes.")
                         }
-                        // A build with posting disabled is always a dry run.
-                        .disabled(BuildConfiguration.isPostingDisabled)
-                        Toggle(isOn: $simulatesPostingFailure) {
-                            Label {
-                                Text("Simulate Failure")
-                            } icon: {
-                                SettingsIcon(systemImage: "exclamationmark.triangle", color: .gray)
+
+                        Section {
+                            Toggle(isOn: dryRunBinding) {
+                                Label {
+                                    Text("Dry Run")
+                                } icon: {
+                                    SettingsIcon(systemImage: "testtube.2", color: .gray)
+                                }
                             }
-                        }
-                        .disabled(!PostingMode.isDryRun(dryRunSetting: isPostingDryRun))
-                    } footer: {
-                        if BuildConfiguration.isPostingDisabled {
-                            Text("""
-                            Posting is disabled in this build, so comments, posts, and deletions are never sent \
-                            to Hacker News. Simulate Failure answers them as refused instead of accepted.
-                            """)
-                        } else {
-                            Text("""
-                            Dry Run keeps comments, posts, and deletions from being sent to Hacker News; the app \
-                            carries on as if they were accepted. Simulate Failure answers them as refused instead.
-                            """)
+                            // A build with posting disabled is always a dry run.
+                            .disabled(BuildConfiguration.isPostingDisabled)
+                            Toggle(isOn: $simulatesPostingFailure) {
+                                Label {
+                                    Text("Simulate Failure")
+                                } icon: {
+                                    SettingsIcon(systemImage: "exclamationmark.triangle", color: .gray)
+                                }
+                            }
+                            .disabled(!PostingMode.isDryRun(dryRunSetting: isPostingDryRun))
+                        } footer: {
+                            if BuildConfiguration.isPostingDisabled {
+                                Text("""
+                                Posting is disabled in this build, so comments, posts, and deletions are never sent \
+                                to Hacker News. Simulate Failure answers them as refused instead of accepted.
+                                """)
+                            } else {
+                                Text("""
+                                Dry Run keeps comments, posts, and deletions from being sent to Hacker News; the app \
+                                carries on as if they were accepted. Simulate Failure answers them as refused instead.
+                                """)
+                            }
                         }
                     }
                 }
+                .themedRowBackground()
             }
-            // Toggles and the picker are content, so they keep the app's orange;
-            // the toolbar and the alert below follow the primary chrome tint.
-            .tint(.orange)
+            .themedScreenBackground(grouped: true)
+            // Toggles and the picker are content, so they take the theme's
+            // accent; the toolbar and the alert below follow the primary
+            // chrome tint.
+            .themeTint()
             .navigationTitle("Settings")
             .alert("Clear Viewing History?", isPresented: $isConfirmingClearHistory) {
                 Button("Clear", role: .destructive) {
@@ -468,7 +474,7 @@ private protocol SettingsMenuOption: Hashable, Identifiable, CaseIterable
     var systemImage: String { get }
 }
 
-extension AppAppearance: @MainActor SettingsMenuOption {}
+extension AppTheme: @MainActor SettingsMenuOption {}
 extension ThumbnailPosition: @MainActor SettingsMenuOption {}
 extension ThumbnailSize: @MainActor SettingsMenuOption {}
 

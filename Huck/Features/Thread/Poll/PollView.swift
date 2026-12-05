@@ -129,7 +129,7 @@ private struct PollOptionLabel: View {
             Text(Self.formatted(text))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Links take the tint, which is primary outside content.
-                .tint(.orange)
+                .themeTint()
             Text(votes, format: .number)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)

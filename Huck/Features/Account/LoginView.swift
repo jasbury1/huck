@@ -51,42 +51,47 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Username", text: $username)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.next)
-                        .focused($focus, equals: .username)
-                        .onSubmit { focus = .password }
-                    SecureField("Password", text: $password)
-                        .textContentType(.password)
-                        .submitLabel(.go)
-                        .focused($focus, equals: .password)
-                        .onSubmit(signIn)
-                } header: {
-                    Text("Hacker News Account")
-                } footer: {
-                    if let failureMessage {
-                        Label(failureMessage, systemImage: "exclamationmark.circle.fill")
-                            .foregroundStyle(.red)
-                            .transition(.opacity)
-                    } else {
-                        Text("Sign in to vote, comment, and post. Your password goes only to Hacker News; Huck never keeps it.")
+                // Every section takes the theme's row color.
+                Group {
+                    Section {
+                        TextField("Username", text: $username)
+                            .textContentType(.username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.next)
+                            .focused($focus, equals: .username)
+                            .onSubmit { focus = .password }
+                        SecureField("Password", text: $password)
+                            .textContentType(.password)
+                            .submitLabel(.go)
+                            .focused($focus, equals: .password)
+                            .onSubmit(signIn)
+                    } header: {
+                        Text("Hacker News Account")
+                    } footer: {
+                        if let failureMessage {
+                            Label(failureMessage, systemImage: "exclamationmark.circle.fill")
+                                .foregroundStyle(.red)
+                                .transition(.opacity)
+                        } else {
+                            Text("Sign in to vote, comment, and post. Your password goes only to Hacker News; Huck never keeps it.")
+                        }
                     }
-                }
-                .disabled(isSigningIn)
+                    .disabled(isSigningIn)
 
-                Section {
-                    Link("Forgot Password?", destination: HackerNewsLinks.forgotPassword)
-                    Link("Create an Account", destination: HackerNewsLinks.createAccount)
-                } footer: {
-                    Text("These open news.ycombinator.com in Safari.")
+                    Section {
+                        Link("Forgot Password?", destination: HackerNewsLinks.forgotPassword)
+                        Link("Create an Account", destination: HackerNewsLinks.createAccount)
+                    } footer: {
+                        Text("These open news.ycombinator.com in Safari.")
+                    }
+                    // Links are content, so they take the theme's accent.
+                    .themeTint()
+                    .disabled(isSigningIn)
                 }
-                // Links are content, so they take the app's orange.
-                .tint(.orange)
-                .disabled(isSigningIn)
+                .themedRowBackground()
             }
+            .themedScreenBackground(grouped: true)
             .navigationTitle("Sign In")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

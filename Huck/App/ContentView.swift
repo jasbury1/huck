@@ -51,11 +51,11 @@ struct ContentView: View {
     /// Links opened from outside the app, which the Feed tab opens.
     @State private var linkRouter = LinkRouter.shared
 
-    /// The light/dark override, chosen in Settings. Applied here at the root of
-    /// the window's content so it reaches every tab, and every sheet and popover
-    /// presented from them — those follow the window's scheme, not the view they
-    /// were presented from.
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    /// The theme, chosen in Settings. Applied here at the root of the window's
+    /// content so it reaches every tab, and every sheet and popover presented
+    /// from them — those follow the window's scheme, not the view they were
+    /// presented from.
+    @AppStorage(AppTheme.storageKey) private var appTheme: AppTheme = .system
 
     /// Which side story thumbnails sit on, and how large they are, chosen in
     /// Settings.
@@ -116,15 +116,17 @@ struct ContentView: View {
         // iPhone Duo) a top tab bar that can expand into a sidebar.
         .tabViewStyle(.sidebarAdaptable)
         .tabViewSearchActivation(.searchTabSelection)
-        // Orange is the tab bar's selection color. Each tab's content is tinted
-        // primary instead, because that's what its navigation chrome follows:
-        // toolbar buttons, and the buttons of any alert shown inside it. Alerts
-        // read the tint at their navigation stack, not where they're declared,
-        // so this is the only level a neutral Cancel can be set from — and it
-        // matches iOS's monochrome Liquid Glass bars. Content that should be
-        // orange (links, toggles) is tinted where it's drawn.
-        .tint(.orange)
-        .preferredColorScheme(appearance.colorScheme)
+        // The theme's accent is the tab bar's selection color. Each tab's
+        // content is tinted primary instead, because that's what its
+        // navigation chrome follows: toolbar buttons, and the buttons of any
+        // alert shown inside it. Alerts read the tint at their navigation
+        // stack, not where they're declared, so this is the only level a
+        // neutral Cancel can be set from — and it matches iOS's monochrome
+        // Liquid Glass bars. Content that should take the accent (links,
+        // toggles) is tinted where it's drawn.
+        .themeTint()
+        .preferredColorScheme(appTheme.theme.colorScheme)
+        .environment(\.theme, appTheme.theme)
         // Read once here rather than in every story row, and applied at the
         // root, as split view columns take their environment from above the
         // split view rather than from their stacks.

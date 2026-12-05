@@ -16,26 +16,31 @@ struct FeedView: View {
         ThreadSplitNavigation(restorationID: "feed", path: $path, opensRoutedLinks: true) {
             VStack {
                 List {
-                    Section(header: Text("Feeds")) {
-                        TopStoriesRow()
+                    // Every section takes the theme's row color.
+                    Group {
+                        Section(header: Text("Feeds")) {
+                            TopStoriesRow()
+                        }
+                        .headerProminence(.increased)
+                        // The other front-page rankings, in their own group as plain
+                        // rows: only Top Stories, the default way in, is highlighted.
+                        Section {
+                            FeedRow("Best", systemImage: "trophy.fill", feed: .bestStories)
+                            FeedRow("New", systemImage: "clock.fill", feed: .newStories)
+                        }
+                        .listSectionSpacing(.custom(14))
+                        Section {
+                            FeedRow("Ask", systemImage: "questionmark.message.fill", feed: .askStories)
+                            FeedRow("Show", systemImage: "eye.fill", feed: .showStories)
+                            FeedRow("Jobs", systemImage: "briefcase.fill", feed: .jobStories)
+                        }
+                        .listSectionSpacing(.custom(14))
+                        HuckCollectionsSection(path: $path)
+                        CollectionsSection(path: $path)
                     }
-                    .headerProminence(.increased)
-                    // The other front-page rankings, in their own group as plain
-                    // rows: only Top Stories, the default way in, is highlighted.
-                    Section {
-                        FeedRow("Best", systemImage: "trophy.fill", feed: .bestStories)
-                        FeedRow("New", systemImage: "clock.fill", feed: .newStories)
-                    }
-                    .listSectionSpacing(.custom(14))
-                    Section {
-                        FeedRow("Ask", systemImage: "questionmark.message.fill", feed: .askStories)
-                        FeedRow("Show", systemImage: "eye.fill", feed: .showStories)
-                        FeedRow("Jobs", systemImage: "briefcase.fill", feed: .jobStories)
-                    }
-                    .listSectionSpacing(.custom(14))
-                    HuckCollectionsSection(path: $path)
-                    CollectionsSection(path: $path)
+                    .themedRowBackground()
                 }
+                .themedScreenBackground(grouped: true)
                 .sidebarColumnBackground()
             }
             .navigationTitle("Hacker News")
@@ -62,18 +67,20 @@ private struct FeedRow: View {
     let title: LocalizedStringKey
     let systemImage: String
     let feed: FeedKind
-    var iconColor: Color = .orange
+    /// The icon's color; the theme's accent unless given.
+    var iconColor: Color?
     /// Applied to the title alone, since the sidebar's row style overrides a
     /// font set on the row as a whole.
     var titleFont: Font?
 
     @Environment(\.isSidebarColumnRoot) private var isInSidebar
+    @Environment(\.theme) private var theme
 
     init(
         _ title: LocalizedStringKey,
         systemImage: String,
         feed: FeedKind,
-        iconColor: Color = .orange,
+        iconColor: Color? = nil,
         titleFont: Font? = nil
     ) {
         self.title = title
@@ -91,13 +98,13 @@ private struct FeedRow: View {
                         .font(titleFont)
                 } icon: {
                     Image(systemName: systemImage)
-                        .foregroundColor(iconColor)
+                        .foregroundColor(iconColor ?? theme.accent)
                 }
             }
         } else {
             HStack {
                 Image(systemName: systemImage)
-                    .foregroundColor(iconColor)
+                    .foregroundColor(iconColor ?? theme.accent)
                 NavigationLink(title, value: feed)
             }
         }
@@ -178,7 +185,7 @@ private struct HuckCollectionsSection: View {
                         Text(collection.name)
                     } icon: {
                         collection.symbol.image
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.themeAccent)
                     }
                 }
             }
@@ -211,7 +218,7 @@ private struct CollectionsSection: View {
                         Text(collection.name)
                     } icon: {
                         Image(systemName: "folder.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.themeAccent)
                     }
                 }
                 // Swipe to delete, as with any list row. Not a full swipe: the
@@ -237,7 +244,7 @@ private struct CollectionsSection: View {
                         Text("New Collection")
                     } icon: {
                         Image(systemName: "plus")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.themeAccent)
                     }
                 }
             }

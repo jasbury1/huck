@@ -33,8 +33,6 @@ struct SearchView: View {
     /// rather than reaching into the feed tab's stack.
     @State private var path = NavigationPath()
 
-    private let cardBackgroundColor = Color(UIColor.systemBackground)
-
     private var trimmedQuery: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -88,7 +86,7 @@ struct SearchView: View {
                     activeFilterSummary
                 }
             }
-            .background(cardBackgroundColor)
+            .background(.themeBackground)
             Divider()
             results
         }
@@ -208,6 +206,7 @@ struct SearchView: View {
                 }
             }
         }
+        .themedScreenBackground()
         .scrollDismissesKeyboard(.immediately)
         // A scroll view per category, rather than one whose contents swap.
         // Sharing one means sharing its offset, so switching tabs used to land

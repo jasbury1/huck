@@ -124,6 +124,7 @@ struct SubmissionView: View {
                 .animation(.snappy, value: kind)
                 .animation(.snappy, value: trimmedTitle.isEmpty)
             }
+            .themedScreenBackground()
             .scrollDismissesKeyboard(.interactively)
             // Over the keyboard while the body is being written, the one field
             // that takes formatting.
@@ -297,7 +298,7 @@ struct SubmissionView: View {
                 StoryThumbnailView(status: kind == .text ? .text : thumbnail)
             }
             .padding(16)
-            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20, style: .continuous))
+            .background(.themeSecondaryBackground, in: .rect(cornerRadius: 20, style: .continuous))
             // A picture of the post, not the post: nothing in it does anything.
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
@@ -460,11 +461,13 @@ extension SubmissionView {
 // MARK: - Pieces
 
 /// One choice of post type: an icon and its name. The chosen one is outlined
-/// in orange, as a voted poll option is.
+/// in the theme's accent.
 private struct KindCard: View {
     let kind: SubmissionKind
     let isSelected: Bool
     let action: () -> Void
+
+    @Environment(\.theme) private var theme
 
     private static let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
 
@@ -473,16 +476,16 @@ private struct KindCard: View {
             HStack(spacing: 8) {
                 Image(systemName: kind.systemImage)
                     .fontWeight(.semibold)
-                    .foregroundStyle(isSelected ? .orange : .secondary)
+                    .foregroundStyle(isSelected ? theme.accent : .secondary)
                 Text(kind.title)
                     .font(.headline)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(isSelected ? Color.orange.opacity(0.1) : Color(.tertiarySystemFill), in: Self.shape)
+            .background(isSelected ? theme.accent.opacity(0.1) : Color(.tertiarySystemFill), in: Self.shape)
             .overlay {
                 Self.shape
-                    .strokeBorder(.orange, lineWidth: 2)
+                    .strokeBorder(theme.accent, lineWidth: 2)
                     .opacity(isSelected ? 1 : 0)
             }
             .contentShape(Self.shape)

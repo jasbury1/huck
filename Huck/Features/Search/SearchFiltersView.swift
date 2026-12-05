@@ -31,15 +31,20 @@ struct SearchFiltersView: View {
     var body: some View {
         NavigationStack {
             Form {
-                authorSection
-                if tab.supportsCommentCountFilter {
-                    commentsSection
+                // Every section takes the theme's row color.
+                Group {
+                    authorSection
+                    if tab.supportsCommentCountFilter {
+                        commentsSection
+                    }
+                    dateRangePicker
+                    if draft.isActive {
+                        clearSection
+                    }
                 }
-                dateRangePicker
-                if draft.isActive {
-                    clearSection
-                }
+                .themedRowBackground()
             }
+            .themedScreenBackground(grouped: true)
             .navigationTitle("Filters")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -146,8 +146,9 @@ struct UserView: View {
         }
     }
 
-    /// The view's background (white in light mode).
-    private let cardBackgroundColor = Color(UIColor.systemBackground)
+    /// The theme, whose background the page is drawn on (white in light mode).
+    @Environment(\.theme) private var theme
+    private var cardBackgroundColor: Color { theme.background }
 
     // MARK: - Tabs available
 
@@ -227,7 +228,7 @@ struct UserView: View {
         // above.
         .background {
             VStack(spacing: 0) {
-                isTabBarPinned ? cardBackgroundColor : Color(.secondarySystemBackground)
+                isTabBarPinned ? cardBackgroundColor : theme.secondaryBackground
                 cardBackgroundColor
             }
             .ignoresSafeArea()
@@ -389,7 +390,7 @@ extension UserView {
         .frame(maxWidth: .infinity, alignment: .leading)
         // A subtle grey backdrop behind the profile info that sets the white
         // bio/action cards apart — stopping before the pinned tab bar below.
-        .background(Color(.secondarySystemBackground))
+        .background(theme.secondaryBackground)
         // The tab bar pins once the page has scrolled this far.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
             headerHeight = $0
@@ -472,7 +473,7 @@ extension UserView {
                     // list's scroll gestures. Without it, the Text respects the cap.
                     FormattedTextView(text: about)
                         // Links take the tint, which is primary outside content.
-                        .tint(.orange)
+                        .themeTint()
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         // A hidden copy at the same width reports the full height
                         // (`fixedSize` keeps it from being clipped), so we can decide
@@ -515,7 +516,7 @@ extension UserView {
                                 } label: {
                                     Text("Read more")
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(.themeAccent)
                                         .padding(.leading, 32)
                                         .background(
                                             LinearGradient(
@@ -532,7 +533,7 @@ extension UserView {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(cardBackgroundColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -582,7 +583,7 @@ extension UserView {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(cardBackgroundColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -762,7 +763,7 @@ struct BioSheet: View {
         NavigationStack {
             ScrollView {
                 FormattedTextView(text: about)
-                    .tint(.orange)
+                    .themeTint()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }

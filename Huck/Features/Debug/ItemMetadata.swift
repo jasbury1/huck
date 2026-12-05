@@ -162,7 +162,9 @@ private struct MetadataSheet: View {
                         .font(.callout.monospaced())
                         .textSelection(.enabled)
                 }
+                .themedRowBackground()
             }
+            .themedScreenBackground(grouped: true)
             .navigationTitle(metadata.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

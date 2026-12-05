@@ -26,8 +26,6 @@ struct TabableContentView: View {
     private let commentsEmptyState: EmptyFeedView
     @Binding private var path: NavigationPath
 
-    private let cardBackgroundColor = Color(UIColor.systemBackground)
-
     private let availableTabs: [ContentTab] = [.posts, .comments]
 
     init(
@@ -100,10 +98,11 @@ struct TabableContentView: View {
                 EmptyView()
             }
         }
+        .themedScreenBackground()
     }
 
     var tabBarButtons: some View {
         PillTabBar(tabs: availableTabs, selection: $currentTab)
-            .background(cardBackgroundColor)
+            .background(.themeBackground)
     }
 }
