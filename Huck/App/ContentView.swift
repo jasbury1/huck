@@ -197,12 +197,14 @@ struct ContentView: View {
         // Returning to the foreground, where the drift most likely happened —
         // the user may have been on the HN site in between. Re-derive the session
         // first, since the auth cookie may have expired or changed while away.
+        // Collections re-merge too, in case iCloud changed them while suspended.
         // `onChange` doesn't fire for the initial phase, so this doesn't double
-        // up with `.task`.
+        // up with `.task` or the stores' launch work.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             session.refresh()
             Task { await interactionSync.refresh() }
+            collectionsStore.syncWithCloud()
         }
         // The single reaction to the account changing, however it changed — the
         // gate's login sheet, the Account tab, an expiry noticed on foreground.
