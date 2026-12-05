@@ -15,12 +15,6 @@ enum FeedSettings {
     static let filtersKey = "feed.filters"
 }
 
-extension EnvironmentValues {
-    /// Whether Settings has a tab of its own right now, so the Account tab can
-    /// drop its gear rather than offer a second way to the same place.
-    @Entry var showsSettingsTab = false
-}
-
 /// Shared `@AppStorage` keys for how comments and posts are read.
 enum ReadingSettings {
     /// Whether code is drawn as code — monospaced, in a block of its own — or
@@ -34,25 +28,19 @@ enum ReadingSettings {
     static let highlightsNewUsersKey = "reading.highlightsNewUsers"
 }
 
-/// The app's preferences, presented as a sheet from the Account tab's toolbar.
-/// It brings its own `NavigationStack` rather than joining the account tab's,
-/// which sits behind the sheet; stories opened from Hidden Stories are pushed
-/// onto this one.
+/// The app's preferences, the Settings tab. It brings its own
+/// `NavigationStack`; stories opened from Hidden Stories are pushed onto it.
 struct SettingsView: View {
     @Environment(RecentlyViewedStore.self) private var recentlyViewedStore
     /// Counts the hidden stories for their row.
     @Environment(InteractionStore.self) private var interactionStore
     /// Counts the blocked users for their row.
     @Environment(BlockedUsersStore.self) private var blockedUsers
-    @Environment(\.dismiss) private var dismiss
-
-    /// Whether to offer Done. On for the sheet the Account tab presents; off
-    /// when Settings is a tab of its own, with nothing to dismiss.
-    var showsDoneButton = true
 
     /// Whether story cells show the link's domain after the title. Defaults on.
     @AppStorage(FeedSettings.displayStoryDomainKey) private var displayStoryDomain = true
-    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .automatic
+    @AppStorage(ThumbnailSize.storageKey) private var thumbnailSize: ThumbnailSize = .large
+    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .left
 
     @AppStorage(ReadingSettings.formatsCodeKey) private var formatsCode = true
     @AppStorage(ReadingSettings.formatsQuotesKey) private var formatsQuotes = true
@@ -134,15 +122,22 @@ struct SettingsView: View {
                         }
                     }
                     SettingsMenuPicker(
-                        title: "Thumbnail Position",
-                        systemImage: thumbnailPosition.systemImage,
-                        color: .green,
-                        selection: $thumbnailPosition
+                        title: "Thumbnail Size",
+                        systemImage: "photo",
+                        color: .orange,
+                        selection: $thumbnailSize
                     )
+                    // Nothing to place while thumbnails are hidden.
+                    if thumbnailSize != .hidden {
+                        SettingsMenuPicker(
+                            title: "Thumbnail Position",
+                            systemImage: thumbnailPosition.systemImage,
+                            color: .green,
+                            selection: $thumbnailPosition
+                        )
+                    }
                 } header: {
                     Text("Feed Appearance")
-                } footer: {
-                    Text("Automatic puts thumbnails on the left on wider screens, such as iPhone Duo, and on the right on other iPhones.")
                 }
 
                 Section {
@@ -237,19 +232,6 @@ struct SettingsView: View {
             // the toolbar and the alert below follow the primary chrome tint.
             .tint(.orange)
             .navigationTitle("Settings")
-            // Also applied here, not just at the app's root. A sheet takes the
-            // window's appearance when it's presented but doesn't restyle when
-            // that changes underneath it — and this sheet is the one place the
-            // setting can be changed, so without this the picker would appear
-            // to do nothing until it was dismissed.
-            .preferredColorScheme(appearance.colorScheme)
-            .toolbar {
-                if showsDoneButton {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-            }
             .alert("Clear Viewing History?", isPresented: $isConfirmingClearHistory) {
                 Button("Clear", role: .destructive) {
                     recentlyViewedStore.clearHistory()
@@ -488,6 +470,7 @@ private protocol SettingsMenuOption: Hashable, Identifiable, CaseIterable
 
 extension AppAppearance: @MainActor SettingsMenuOption {}
 extension ThumbnailPosition: @MainActor SettingsMenuOption {}
+extension ThumbnailSize: @MainActor SettingsMenuOption {}
 
 /// A settings row that picks one of several options from a menu. The row shows
 /// just the chosen option's title; each option's icon appears only in the menu.

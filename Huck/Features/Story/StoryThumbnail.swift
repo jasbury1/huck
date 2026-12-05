@@ -37,8 +37,8 @@ struct StoryThumbnailView: View {
                     .foregroundStyle(Color(.systemFill))
             }
         }
-        .clipped()
         .frame(width: size, height: size)
-        .cornerRadius(15)
+        // Rounded in proportion, so every size has the same shape.
+        .clipShape(.rect(cornerRadius: size * 15 / 70))
     }
 }

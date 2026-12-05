@@ -242,6 +242,7 @@ final class StoryFeed {
     /// Called as each row appears; already-cached or in-flight work is skipped,
     /// so the overlapping windows from adjacent rows stay cheap. Follows the
     /// visible stories, so the window is the rows actually about to scroll in.
+    /// Thumbnails are skipped while the reader has them hidden.
     func prefetchAhead(after id: Int, using api: any HackerNewsService) async {
         let stories = visibleStories
         guard let index = stories.firstIndex(where: { $0.id == id }) else { return }
@@ -250,7 +251,9 @@ final class StoryFeed {
         let end = min(start + HackerNewsAPI.thumbnailPrefetchWindow, stories.count)
         let ids = stories[start..<end].map(\.id)
         await api.prefetchStories(ids: ids)
-        await api.prefetchThumbnails(ids: ids)
+        if ThumbnailSize.stored != .hidden {
+            await api.prefetchThumbnails(ids: ids)
+        }
     }
 
     /// The longest the first page waits on its first screen before showing
@@ -265,10 +268,11 @@ final class StoryFeed {
     /// and the rows pick them up.
     private func prepareFirstScreen(of stories: [StoryModel], using api: any HackerNewsService) async {
         let firstScreen = stories.prefix(HackerNewsAPI.thumbnailPrefetchWindow)
+        let loadsThumbnails = ThumbnailSize.stored != .hidden
         let loads = Task {
             await withTaskGroup(of: Void.self) { group in
                 for story in firstScreen {
-                    group.addTask { await story.fetchData(using: api) }
+                    group.addTask { await story.fetchData(using: api, loadsThumbnail: loadsThumbnails) }
                 }
             }
         }

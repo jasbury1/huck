@@ -151,12 +151,6 @@
     "Author" : {
 
     },
-    "Auto" : {
-
-    },
-    "Automatic puts thumbnails on the left on wider screens, such as iPhone Duo, and on the right on other iPhones." : {
-
-    },
     "Best" : {
 
     },
@@ -182,6 +176,9 @@
 
     },
     "By" : {
+
+    },
+    "By %@" : {
 
     },
     "Cancel" : {
@@ -496,6 +493,9 @@
     "Hacker News wants to confirm it's you. Sign in once at news.ycombinator.com in Safari, then try again here." : {
       "comment" : "Error message: Hacker News asked for a captcha."
     },
+    "Hidden" : {
+
+    },
     "Hidden Stories" : {
 
     },
@@ -556,6 +556,9 @@
     "Keep Editing" : {
 
     },
+    "Large" : {
+
+    },
     "Last day" : {
 
     },
@@ -590,6 +593,9 @@
 
     },
     "Mark Unread" : {
+
+    },
+    "Medium" : {
 
     },
     "Minimum" : {
@@ -848,6 +854,9 @@
     "Simulate Failure" : {
 
     },
+    "Small" : {
+
+    },
     "Something went wrong. Try again in a moment." : {
       "comment" : "Error message: a failure with no more specific explanation."
     },
@@ -927,6 +936,9 @@
 
     },
     "Thumbnail Position" : {
+
+    },
+    "Thumbnail Size" : {
 
     },
     "Time Range" : {

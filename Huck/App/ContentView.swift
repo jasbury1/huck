@@ -5,7 +5,6 @@
 //  Created by James Asbury on 12/22/25.
 //
 
-import OSLog
 import SwiftUI
 
 struct ContentView: View {
@@ -52,36 +51,22 @@ struct ContentView: View {
     /// Links opened from outside the app, which the Feed tab opens.
     @State private var linkRouter = LinkRouter.shared
 
-    /// The window's size, measured here above the tab view and its columns, to
-    /// choose the story row layout once for the whole app.
-    @State private var windowSize = CGSize.zero
-
     /// The light/dark override, chosen in Settings. Applied here at the root of
     /// the window's content so it reaches every tab, and every sheet and popover
     /// presented from them — those follow the window's scheme, not the view they
     /// were presented from.
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
-    /// Which side story thumbnails sit on, chosen in Settings. Automatic
-    /// decides from `windowSize`.
-    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .automatic
+    /// Which side story thumbnails sit on, and how large they are, chosen in
+    /// Settings.
+    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .left
+    @AppStorage(ThumbnailSize.storageKey) private var thumbnailSize: ThumbnailSize = .large
 
     /// Debug mode, switched on in Settings. Re-checked against the build, so a
     /// setting left on while developing never shows the tab in a release build.
     @AppStorage(DebugMode.enabledKey) private var isDebugModeEnabled = false
     private var showsDebugTab: Bool {
         isDebugModeEnabled && DebugMode.isAvailable
-    }
-
-    /// Whether Settings gets a tab of its own, rather than living behind the
-    /// Account tab's gear. Only where the tab bar has room to spare: an iPhone
-    /// Duo, folded or not and however it's held, puts its tabs in a column down
-    /// the trailing edge, and an iPad lays them along the top. SwiftUI reports
-    /// the Duo's column as a bottom bar, so it's recognised by the window's
-    /// shape instead. Every iPhone is too narrow a shape to qualify, so its
-    /// bottom bar keeps three tabs.
-    private var showsSettingsTab: Bool {
-        windowSize.isSquarerThanPhone
     }
 
     init(api: any HackerNewsService) {
@@ -103,18 +88,13 @@ struct ContentView: View {
                 FeedView()
                     .tint(.primary)
             }
-            // Settings is usually reached from the gear in the Account tab's
-            // toolbar; it only becomes a tab where there's room for one.
             Tab("Account", systemImage: "person.circle", value: .account) {
                 AccountView()
                     .tint(.primary)
             }
-            if showsSettingsTab {
-                Tab("Settings", systemImage: "gearshape", value: .settings) {
-                    // Already a tab, so there's no sheet for Done to close.
-                    SettingsView(showsDoneButton: false)
-                        .tint(.primary)
-                }
+            Tab("Settings", systemImage: "gearshape", value: .settings) {
+                SettingsView()
+                    .tint(.primary)
             }
             if showsDebugTab {
                 Tab("Debug", systemImage: "ladybug", value: .debug) {
@@ -145,28 +125,11 @@ struct ContentView: View {
         // orange (links, toggles) is tinted where it's drawn.
         .tint(.orange)
         .preferredColorScheme(appearance.colorScheme)
-        // Measured on a background that ignores the safe area, so it's the
-        // whole window and the keyboard rising shouldn't change the answer.
-        .background {
-            Color.clear
-                .ignoresSafeArea()
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { newSize in
-                    // A window that only got shorter at the same width is the
-                    // keyboard, not a new window shape — on a phone it would
-                    // push the proportions past the Duo threshold and flip the
-                    // thumbnails to the other side while a filter is typed. A
-                    // real change of shape (rotating, folding) changes the width.
-                    let isKeyboardResize = newSize.width == windowSize.width
-                        && newSize.height < windowSize.height
-                        && windowSize != .zero
-                    Logger.layout.debug("Window \(windowSize.debugDescription, privacy: .public) -> \(newSize.debugDescription, privacy: .public)\(isKeyboardResize ? " (keyboard, ignored)" : "", privacy: .public)")
-                    if !isKeyboardResize { windowSize = newSize }
-                }
-        }
-        // Chosen at the root, as split view columns take their environment from
-        // above the split view rather than from their stacks.
-        .environment(\.storyRowLayout, thumbnailPosition.storyRowLayout(windowSize: windowSize))
-        .environment(\.showsSettingsTab, showsSettingsTab)
+        // Read once here rather than in every story row, and applied at the
+        // root, as split view columns take their environment from above the
+        // split view rather than from their stacks.
+        .environment(\.thumbnailPosition, thumbnailPosition)
+        .environment(\.thumbnailSize, thumbnailSize)
         .environment(\.hackerNews, api)
         .environment(session)
         .environment(interactionStore)
@@ -185,11 +148,8 @@ struct ContentView: View {
         .onChange(of: linkRouter.pending) { _, pending in
             if pending != nil { selectedTab = .feed }
         }
-        // A tab that's gone — Settings once the window narrows, Debug once
-        // it's switched off — leaves the reader on the feed.
-        .onChange(of: showsSettingsTab) { _, shows in
-            if !shows, selectedTab == .settings { selectedTab = .feed }
-        }
+        // The Debug tab going away once it's switched off leaves the reader
+        // on the feed.
         .onChange(of: showsDebugTab) { _, shows in
             if !shows, selectedTab == .debug { selectedTab = .feed }
         }
@@ -200,7 +160,7 @@ struct ContentView: View {
         // Warm the main feeds, so the first visit to each is already
         // populated instead of loading on appear.
         .task(priority: .medium) {
-            await api.warmLaunchFeeds()
+            await api.warmLaunchFeeds(includingThumbnails: thumbnailSize != .hidden)
         }
         // Collections changed on the user's other devices, for the app's lifetime.
         .task {

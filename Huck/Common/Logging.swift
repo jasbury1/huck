@@ -60,9 +60,6 @@ nonisolated extension Logger {
     /// Crash, hang, and performance reports delivered by MetricKit.
     static let diagnostics = Logger(subsystem: subsystem, category: "Diagnostics")
 
-    /// Window and layout changes.
-    static let layout = Logger(subsystem: subsystem, category: "Layout")
-
     /// Fixture replay and recording, in debug builds.
     static let fixtures = Logger(subsystem: subsystem, category: "Fixtures")
 }

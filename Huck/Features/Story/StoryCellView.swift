@@ -20,8 +20,11 @@ struct StoryCellView: View {
     @Environment(\.openInAppBrowser) private var openInAppBrowser
     @Environment(\.openThread) private var openThread
 
-    /// Which side the thumbnail sits on; set from the Thumbnail Position setting.
-    @Environment(\.storyRowLayout) private var layout
+    /// Which side the thumbnail sits on, and how large it is; set from the
+    /// Thumbnail Position and Thumbnail Size settings.
+    @Environment(\.thumbnailPosition) private var thumbnailPosition
+    @Environment(\.thumbnailSize) private var thumbnailSize
+    private var showsThumbnail: Bool { thumbnailSize.side != nil }
 
     /// Shared interaction state (drives the upvote arrow's color) and the upvote
     /// action (handles the login gate and the vote toggle).
@@ -48,9 +51,10 @@ struct StoryCellView: View {
     /// so this row stays in sync with the story's other views.
     private var displayedScore: Int { storyData.score + interactionStore.scoreDelta(for: storyId) }
 
-    /// The gap between the title and the byline: about a blank line at the
-    /// reader's text size.
-    @ScaledMetric(relativeTo: .body) private var titleSpacing: CGFloat = 30
+    /// The gaps around the byline at the reader's text size: a little tighter
+    /// below it, so it reads as part of the action row rather than the title.
+    @ScaledMetric(relativeTo: .body) private var titleSpacing: CGFloat = 12
+    @ScaledMetric(relativeTo: .body) private var actionsSpacing: CGFloat = 8
 
     init(model: StoryModel, path: Binding<NavigationPath>) {
         storyData = model
@@ -63,26 +67,28 @@ struct StoryCellView: View {
                 UnavailableStoryRow()
             } else if let error = storyData.loadError {
                 FailedStoryRow(error: error) {
-                    await storyData.fetchData(using: api)
+                    await storyData.fetchData(using: api, loadsThumbnail: showsThumbnail)
                 }
             } else {
                 storyRow
             }
         }
-        .task {
-            await storyData.fetchData(using: api)
+        // Keyed on whether thumbnails show, so turning them back on loads the
+        // ones skipped while they were hidden.
+        .task(id: showsThumbnail) {
+            await storyData.fetchData(using: api, loadsThumbnail: showsThumbnail)
         }
     }
 
     private var storyRow: some View {
         HStack {
-            if layout == .wide {
+            if showsThumbnail, thumbnailPosition == .left {
                 thumbnailButton
                     // More room than the stack's spacing alone, so the image
                     // doesn't crowd the title beside it.
                     .padding(.trailing, 8)
             }
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: titleSpacing) {
                 Group {
                     switch storyData.storyType {
                     case .unknown:
@@ -94,14 +100,13 @@ struct StoryCellView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.bottom, titleSpacing)
                 // Clicking the username takes you to that user's page
-                VStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: actionsSpacing) {
                     Button(action: {
                         path.append(ItemNavigation.userProfile(user: storyData.by))
                     }) {
-                        Text(verbatim: storyData.by)
-                            .font(.footnote)
+                        Text("By \(storyData.by)")
+                            .font(.subheadline)
                             .foregroundStyle(.gray)
                     }
                     .buttonStyle(.plain)
@@ -184,7 +189,7 @@ struct StoryCellView: View {
                 }
             }
             Spacer()
-            if layout == .standard {
+            if showsThumbnail, thumbnailPosition == .right {
                 thumbnailButton
             }
         }
@@ -208,22 +213,25 @@ struct StoryCellView: View {
     }
 
     /// The thumbnail, navigating to the story just like the title does.
+    /// Nothing when thumbnails are hidden.
     @ViewBuilder
     private var thumbnailButton: some View {
-        switch storyData.storyType {
-        case .unknown:
-            thumbnail
-        case .link, .text:
-            Button(action: openStory) {
-                thumbnail
+        if let side = thumbnailSize.side {
+            switch storyData.storyType {
+            case .unknown:
+                thumbnail(side: side)
+            case .link, .text:
+                Button(action: openStory) {
+                    thumbnail(side: side)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 
     /// The image thumbnail (or its placeholder while loading / for text posts).
-    private var thumbnail: some View {
-        StoryThumbnailView(status: storyData.thumbnailStatus)
+    private func thumbnail(side: CGFloat) -> some View {
+        StoryThumbnailView(status: storyData.thumbnailStatus, size: side)
     }
 
     /// Navigates to the story: the linked page opens in the in-app Safari
@@ -294,25 +302,4 @@ private struct FailedStoryRow: View {
         }
         .padding(.vertical, 8)
     }
-}
-
-/// How a story row arranges its parts. `standard` is the iPhone row, with the
-/// thumbnail trailing. `wide` moves the thumbnail to the leading edge — by
-/// choice in Settings, or automatically for a window shaped wider than an
-/// iPhone's, such as an iPhone Duo, open or closed. Either way the author and
-/// actions sit under the title.
-enum StoryRowLayout {
-    case standard
-    case wide
-
-    /// The automatic choice for a window of `windowSize`: wide wherever the
-    /// window is squarer than an iPhone's, in either orientation, so a sideways
-    /// iPhone stays standard.
-    init(windowSize: CGSize) {
-        self = windowSize.isSquarerThanPhone ? .wide : .standard
-    }
-}
-
-extension EnvironmentValues {
-    @Entry var storyRowLayout = StoryRowLayout.standard
 }

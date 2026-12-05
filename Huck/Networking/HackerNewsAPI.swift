@@ -108,8 +108,8 @@ final class HackerNewsAPI: HackerNewsService {
     private static let launchWarmBudget = StoryCache.capacity * 9 / 10
 
     /// Warms the main feeds at launch so opening any of them is immediate:
-    /// their id lists, then every feed's first screen (details and thumbnails),
-    /// then as much of the rest as the budget allows.
+    /// their id lists, then every feed's first screen (details, and thumbnails
+    /// if `includingThumbnails`), then as much of the rest as the budget allows.
     ///
     /// Top Stories goes first throughout — it's the feed most likely to be
     /// opened, and opened soonest. Its first screen's details are fetched
@@ -124,7 +124,7 @@ final class HackerNewsAPI: HackerNewsService {
     /// another, so if the budget runs out, or the app is closed partway, each
     /// feed is covered to the same depth instead of one completely and the last
     /// not at all. Stories in more than one feed are fetched once.
-    func warmLaunchFeeds() async {
+    func warmLaunchFeeds(includingThumbnails: Bool) async {
         // The lists themselves: four requests, all at once.
         let lists = await withTaskGroup(of: (Int, [Int]).self) { group in
             for (index, kind) in Self.launchFeeds.enumerated() {
@@ -143,6 +143,7 @@ final class HackerNewsAPI: HackerNewsService {
 
         await prefetchStories(ids: topFirstScreen)
         async let thumbnails: Void = {
+            guard includingThumbnails else { return }
             await loadThumbnails(ids: topFirstScreen)
             await prefetchThumbnails(ids: otherFirstScreens)
         }()

@@ -113,10 +113,11 @@ class StoryModel: Equatable, Identifiable {
 
     var isPoll: Bool { !pollOptionIDs.isEmpty }
 
-    /// Whether `fetchData()` has fully populated this model (story + thumbnail).
-    /// A `StoryModel` instance is retained by its `StoryFeed` across cell
+    /// Whether `fetchData()` has populated this model's details. A
+    /// `StoryModel` instance is retained by its `StoryFeed` across cell
     /// recycling, so this guard keeps a row that scrolls back into view from
     /// re-fetching and, crucially, from briefly rendering as an empty placeholder.
+    /// The thumbnail is tracked by `thumbnailStatus` leaving `.loading`.
     private var isLoaded = false
 
     /// Why the story couldn't be loaded, if the last attempt failed; cleared by
@@ -148,10 +149,24 @@ class StoryModel: Equatable, Identifiable {
         text = nil
     }
 
-    func fetchData(using api: any HackerNewsService) async {
-        // Already populated (e.g. a recycled row) — nothing to do, and the
-        // existing values stay on screen with no placeholder flash.
-        guard !isLoaded else { return }
+    /// Loads the story's details, then its thumbnail unless `loadsThumbnail`
+    /// is off — as it is while the reader has thumbnails hidden, so their
+    /// images aren't fetched for nothing. A later call that asks for the
+    /// thumbnail picks it up.
+    func fetchData(using api: any HackerNewsService, loadsThumbnail: Bool = true) async {
+        // Already populated (e.g. a recycled row) — the existing values stay
+        // on screen with no placeholder flash.
+        if !isLoaded {
+            guard await fetchDetails(using: api) else { return }
+            isLoaded = true
+        }
+        if loadsThumbnail, case .loading = thumbnailStatus {
+            await fetchThumbnail(using: api)
+        }
+    }
+
+    /// Reads the story's details into the model; `false` if they couldn't be.
+    private func fetchDetails(using api: any HackerNewsService) async -> Bool {
         let story: StoryDetails
         do {
             story = try await api.getStory(id: id)
@@ -159,7 +174,7 @@ class StoryModel: Equatable, Identifiable {
             // A cancelled load (a row scrolled away) isn't a failure; the next
             // appearance simply tries again.
             if !error.isCancellation { loadError = error }
-            return
+            return false
         }
         // Only when there was one: writing an observed property, even with
         // the same value, redraws every view that reads it.
@@ -174,9 +189,7 @@ class StoryModel: Equatable, Identifiable {
         score = story.score
         pollOptionIDs = story.pollOptionIDs
         commentCount = story.commentCount
-
-        await fetchThumbnail(using: api)
-        isLoaded = true
+        return true
     }
 
     /// Re-reads the story for pull-to-refresh, picking up a new score and

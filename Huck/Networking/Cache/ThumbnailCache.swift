@@ -123,9 +123,10 @@ actor ThumbnailCache {
     /// list of cells simultaneously doesn't launch dozens of parallel requests.
     private static let gate = AsyncSemaphore(value: 6)
 
-    /// Target thumbnail size in pixels (70pt cell at ~2x). Images are downsampled
-    /// to this so we never hold or decode a full-resolution asset.
-    private static let thumbnailMaxPixelSize = 140
+    /// The thumbnail's side in pixels: the largest cell square at 3x. Images
+    /// are downsampled so their *shorter* side is this, since the square crops
+    /// the longer one, and we never hold or decode a full-resolution asset.
+    private static let thumbnailPixelSize = ThumbnailSize.largestSide * 3
 
     /// A desktop-ish User-Agent; some sites omit Open Graph tags otherwise.
     private static let userAgent =
@@ -217,11 +218,22 @@ actor ThumbnailCache {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
         }
+        // ImageIO caps the longer side, so scale the cap by the aspect ratio to
+        // land the shorter side on the square's size. A wide Open Graph image
+        // would otherwise come out too short and be stretched up, blurry. The
+        // ratio is capped so a long banner can't balloon the decoded size.
+        var maxPixelSize = thumbnailPixelSize
+        if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+           let height = properties[kCGImagePropertyPixelHeight] as? CGFloat,
+           min(width, height) > 0 {
+            maxPixelSize *= min(max(width, height) / min(width, height), 2.5)
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: thumbnailMaxPixelSize,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxPixelSize.rounded(.up)),
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil

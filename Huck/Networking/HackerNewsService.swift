@@ -34,8 +34,9 @@ protocol HackerNewsService: Sendable {
     func refreshStoryIds(kind: FeedKind) async throws -> [Int]
     /// The story ids of the GitHub repos Hacker News is talking about.
     func getTrendingRepoStoryIds() async throws -> [Int]
-    /// Warms the main feeds at launch.
-    func warmLaunchFeeds() async
+    /// Warms the main feeds at launch, with their thumbnails unless the reader
+    /// has them hidden.
+    func warmLaunchFeeds(includingThumbnails: Bool) async
     /// A story's details, from the cache when available. Throws
     /// `APIError.notFound` for a story that's been deleted.
     func getStory(id: Int) async throws -> StoryDetails
