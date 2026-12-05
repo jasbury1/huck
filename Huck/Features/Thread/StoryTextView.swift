@@ -470,85 +470,78 @@ extension StoryTextView {
     }
 
     /// The post's details shown above the comments: headline, optional body,
-    /// author, and the score/comment/time row with the upvote and favorite
+    /// byline, and the score/comment row with the upvote and favorite
     /// controls. Scrolls away above the pinned comments header.
     private var storyDetailSection: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            storyHeader
-            if let text = storyData.text {
-                FormattedTextView(text: text)
-                    // Links take the tint, which is primary outside content.
-                    .tint(.orange)
+        // The byline sits nearer the title and body above it than they sit
+        // to each other, and nearer still to the actions below, as in the
+        // story row.
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 20) {
+                storyHeader
+                if let text = storyData.text {
+                    FormattedTextView(text: text)
+                        // Links take the tint, which is primary outside content.
+                        .tint(.orange)
+                }
+                if storyData.isPoll {
+                    PollView(pollID: storyId, optionIDs: storyData.pollOptionIDs)
+                }
             }
-            if storyData.isPoll {
-                PollView(pollID: storyId, optionIDs: storyData.pollOptionIDs)
-            }
-            // Only the username is tappable, navigating to the author's profile;
-            // a plain Button keeps the tap target limited to the name itself.
-            HStack(spacing: 4) {
-                Text("By")
-                    .foregroundStyle(.gray)
-                Button {
+            VStack(alignment: .leading, spacing: 8) {
+                StoryByline(author: storyData.by, timestamp: storyData.timestamp) {
                     path.append(ItemNavigation.userProfile(user: storyData.by))
-                } label: {
-                    Text(storyData.by)
-                        .foregroundStyle(.gray)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(Text("Shows their profile"))
-            }
-            .font(.callout)
-            HStack {
-                // Upvote button: arrow turns orange once upvoted; the action
-                // handles login and the toggle.
-                Button(action: {
-                    upvote(storyData)
-                }) {
-                    HStack {
-                        Image(systemName: "arrow.up")
-                            .foregroundColor(isUpvoted ? .orange : .gray)
-                        Text("\(displayedScore)")
-                            .font(.footnote)
-                            .foregroundStyle(isUpvoted ? .orange : .gray)
+                .font(.callout)
+                HStack {
+                    // Upvote button: arrow turns orange once upvoted; the action
+                    // handles login and the toggle.
+                    Button(action: {
+                        upvote(storyData)
+                    }) {
+                        HStack {
+                            Image(systemName: "arrow.up")
+                                .fontWeight(isUpvoted ? .bold : .regular)
+                                .foregroundColor(isUpvoted ? .orange : .gray)
+                                // Bounces as the vote lands, as in the story row.
+                                .symbolEffect(.bounce.up, value: isUpvoted)
+                            Text("\(displayedScore)")
+                                .font(.footnote)
+                                .foregroundStyle(isUpvoted ? .orange : .gray)
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isUpvoted ? Text("Remove Upvote") : Text("Upvote"))
+                    .accessibilityValue(Text("^[\(displayedScore) point](inflect: true)"))
+                    HStack {
+                        Image(systemName: "bubble")
+                            .foregroundColor(.gray)
+                        Text("\(storyData.commentCount)")
+                            .font(.footnote)
+                            .foregroundStyle(.gray)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("^[\(storyData.commentCount) comment](inflect: true)"))
+                    // Share the post's Hacker News page via the share sheet.
+                    ShareLink(item: storyData.hackerNewsURL) {
+                        Image(systemName: "paperplane")
+                            .foregroundColor(.gray)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Share"))
+                    // Favorite the post. The heart fills red once favorited.
+                    Button(action: {
+                        favorite(storyData)
+                    }) {
+                        Image(systemName: isFavorited ? "heart.fill" : "heart")
+                            .foregroundColor(isFavorited ? .red : .gray)
+                            // Fills in place and bounces, as in the story row.
+                            .contentTransition(.symbolEffect(.replace))
+                            .symbolEffect(.bounce, value: isFavorited)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isFavorited ? Text("Unfavorite") : Text("Favorite"))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isUpvoted ? Text("Remove Upvote") : Text("Upvote"))
-                .accessibilityValue(Text("^[\(displayedScore) point](inflect: true)"))
-                HStack {
-                    Image(systemName: "bubble")
-                        .foregroundColor(.gray)
-                    Text("\(storyData.commentCount)")
-                        .font(.footnote)
-                        .foregroundStyle(.gray)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("^[\(storyData.commentCount) comment](inflect: true)"))
-                HStack {
-                    Image(systemName: "clock")
-                        .foregroundColor(.gray)
-                    Text(storyData.timestamp.ageString())
-                        .font(.footnote)
-                        .foregroundStyle(.gray)
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Posted \(storyData.timestamp, format: .relative(presentation: .named))"))
-                // Share the post's Hacker News page via the share sheet.
-                ShareLink(item: storyData.hackerNewsURL) {
-                    Image(systemName: "paperplane")
-                        .foregroundColor(.gray)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("Share"))
-                // Favorite the post. The heart fills red once favorited.
-                Button(action: {
-                    favorite(storyData)
-                }) {
-                    Image(systemName: isFavorited ? "heart.fill" : "heart")
-                        .foregroundColor(isFavorited ? .red : .gray)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isFavorited ? Text("Unfavorite") : Text("Favorite"))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

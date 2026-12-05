@@ -107,35 +107,10 @@ struct StoryCellView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: actionsSpacing) {
-                    // The byline: the author, which opens their profile, then
-                    // the post's age, set lighter as it isn't tappable.
-                    HStack(spacing: 4) {
-                        Button(action: {
-                            path.append(ItemNavigation.userProfile(user: storyData.by))
-                        }) {
-                            Text("By \(Text(storyData.by).bold())")
-                                .foregroundStyle(.gray)
-                                .lineLimit(1)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text("Posted by \(storyData.by)"))
-                        .accessibilityHint(Text("Shows their profile"))
-
-                        // Not interactive, so a tap on it is left to the row
-                        // behind, which opens the comments.
-                        Group {
-                            Text(verbatim: "·")
-                                .accessibilityHidden(true)
-                            Text(storyData.timestamp.ageString())
-                                .fixedSize()
-                                .accessibilityLabel(Text("Posted \(storyData.timestamp, format: .relative(presentation: .named))"))
-                        }
-                        // A shade lighter than the author's gray, but still
-                        // easy to read.
-                        .foregroundStyle(.gray.opacity(0.75))
-                        .allowsHitTesting(false)
+                    StoryByline(author: storyData.by, timestamp: storyData.timestamp) {
+                        path.append(ItemNavigation.userProfile(user: storyData.by))
                     }
-                    .font(.footnote)
+                    .font(.subheadline)
 
                     // Counts are abbreviated ("1.9K") and each label is held to
                     // one line, so a narrow column — the feed beside a thread on
@@ -148,7 +123,11 @@ struct StoryCellView: View {
                         }) {
                             HStack {
                                 Image(systemName: "arrow.up")
+                                    .fontWeight(isUpvoted ? .bold : .regular)
                                     .foregroundColor(isUpvoted ? .orange : .gray)
+                                    // Bounces as the vote lands — not on the tap
+                                    // itself, which may only ask for a login.
+                                    .symbolEffect(.bounce.up, value: isUpvoted)
                                 Text(displayedScore, format: .compactCount)
                                     .font(.footnote)
                                     .foregroundStyle(isUpvoted ? .orange : .gray)
@@ -194,6 +173,9 @@ struct StoryCellView: View {
                         }) {
                             Image(systemName: isFavorited ? "heart.fill" : "heart")
                                 .foregroundColor(isFavorited ? .red : .gray)
+                                // Fills in place and bounces as the favorite lands.
+                                .contentTransition(.symbolEffect(.replace))
+                                .symbolEffect(.bounce, value: isFavorited)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(isFavorited ? Text("Unfavorite") : Text("Favorite"))

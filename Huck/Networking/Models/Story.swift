@@ -87,7 +87,7 @@ nonisolated struct StoryDetails: Sendable {
     let timestamp: Date
     /// The linked page; `nil` for a text post.
     let url: URL?
-    /// A text post's body, as Markdown; empty for a link.
+    /// The post's body, as Markdown; empty when there's none, as for most links.
     let text: String
     /// A poll's options, in display order; empty for anything else.
     let pollOptionIDs: [Int]
@@ -106,6 +106,8 @@ class StoryModel: Equatable, Identifiable {
     private(set) var url: URL?
     private(set) var commentCount: Int
     private(set) var thumbnailStatus: ThumbnailType
+    /// The post's body — a text post's, or a link's posted with text — or
+    /// `nil` when there's none, as for most links.
     private(set) var text: String?
     /// A poll's option ids, in order; empty for anything else. A poll is
     /// otherwise a text post — its question is the title and its body the text.
@@ -182,7 +184,8 @@ class StoryModel: Equatable, Identifiable {
 
         storyType = story.url == nil ? .text : .link
         url = story.url
-        text = story.text
+        // No body comes through as an empty string.
+        text = story.text.isEmpty ? nil : story.text
         title = story.title
         by = story.by
         timestamp = story.timestamp

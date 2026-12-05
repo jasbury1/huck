@@ -232,7 +232,10 @@ struct CommentUpvoteButton: View {
         } label: {
             Image(systemName: "arrow.up")
                 .font(.footnote)
+                .fontWeight(isUpvoted ? .bold : .regular)
                 .foregroundStyle(isUpvoted ? .orange : .gray)
+                // Bounces as the vote lands, as in the story row.
+                .symbolEffect(.bounce.up, value: isUpvoted)
                 .frame(
                     width: CommentHeaderMetrics.controlSize,
                     height: CommentHeaderMetrics.controlSize

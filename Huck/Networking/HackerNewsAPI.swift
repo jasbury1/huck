@@ -386,7 +386,9 @@ private extension StoryDetails {
             score: story.score,
             timestamp: Date(timeIntervalSince1970: TimeInterval(story.time)),
             url: story.url.flatMap(URL.init(string:)),
-            text: story.url == nil ? story.text?.normalizeHtmlText() ?? "" : "",
+            // Kept for links too: a link can be posted with text, which
+            // Hacker News shows at the top of its thread.
+            text: story.text?.normalizeHtmlText() ?? "",
             pollOptionIDs: story.parts ?? [],
             // `descendants` is the whole-thread total; `kids` only the
             // top-level replies, the fallback when it's absent.
