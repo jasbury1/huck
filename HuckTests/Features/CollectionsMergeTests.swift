@@ -61,33 +61,33 @@ struct CollectionsMergeTests {
     }
 
     @Test func unchangedCollectionIsNotReuploaded() {
-        let a = collection("A")
-        let merge = CollectionsMerge(local: [a], cloud: snapshot([a]), now: start)
-        #expect(merge.collections == [a])
+        let sample = collection("A")
+        let merge = CollectionsMerge(local: [sample], cloud: snapshot([sample]), now: start)
+        #expect(merge.collections == [sample])
         #expect(merge.uploads.isEmpty)
     }
 
     @Test func tombstoneDeletesOlderCollection() {
-        let a = collection("A")
-        let tombstone = [a.id: start.addingTimeInterval(5)]
-        #expect(CollectionsMerge(local: [a], cloud: snapshot(tombstones: tombstone), now: start).collections.isEmpty)
+        let sample = collection("A")
+        let tombstone = [sample.id: start.addingTimeInterval(5)]
+        #expect(CollectionsMerge(local: [sample], cloud: snapshot(tombstones: tombstone), now: start).collections.isEmpty)
         // A lingering copy in iCloud from a race is ignored too.
-        #expect(CollectionsMerge(local: [], cloud: snapshot([a], tombstones: tombstone), now: start).collections.isEmpty)
+        #expect(CollectionsMerge(local: [], cloud: snapshot([sample], tombstones: tombstone), now: start).collections.isEmpty)
     }
 
     /// Edited on one device after being deleted on another: the edit survives.
     @Test func editAfterDeletionSurvives() {
-        let a = collection("A", modifiedAfter: 10)
-        let merge = CollectionsMerge(local: [a], cloud: snapshot(tombstones: [a.id: start]), now: start)
-        #expect(merge.collections == [a])
-        #expect(merge.uploads == [a])
+        let sample = collection("A", modifiedAfter: 10)
+        let merge = CollectionsMerge(local: [sample], cloud: snapshot(tombstones: [sample.id: start]), now: start)
+        #expect(merge.collections == [sample])
+        #expect(merge.uploads == [sample])
     }
 
     /// Written by a newer Huck: kept as-is locally, and never overwritten.
     @Test func unreadableCloudCollectionIsLeftAlone() {
-        let a = collection("A")
-        let merge = CollectionsMerge(local: [a], cloud: snapshot(unreadable: [a.id]), now: start)
-        #expect(merge.collections == [a])
+        let sample = collection("A")
+        let merge = CollectionsMerge(local: [sample], cloud: snapshot(unreadable: [sample.id]), now: start)
+        #expect(merge.collections == [sample])
         #expect(merge.uploads.isEmpty)
     }
 
@@ -106,11 +106,12 @@ struct CollectionsMergeTests {
     /// Files written before tombstones carry a `syncedIDs` key; they must
     /// still decode.
     @Test func decodesLegacyPersistedFile() throws {
-        let a = collection("A", stories: [42])
+        let sample = collection("A", stories: [42])
+        let encoded = try #require(String(bytes: JSONEncoder().encode(sample), encoding: .utf8))
         let legacy = """
-        {"collections":[\(String(decoding: try JSONEncoder().encode(a), as: UTF8.self))],"syncedIDs":["\(a.id.uuidString)"]}
+        {"collections":[\(encoded)],"syncedIDs":["\(sample.id.uuidString)"]}
         """
         let decoded = try JSONDecoder().decode(PersistedCollections.self, from: Data(legacy.utf8))
-        #expect(decoded.collections == [a])
+        #expect(decoded.collections == [sample])
     }
 }
