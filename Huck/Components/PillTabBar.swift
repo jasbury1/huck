@@ -72,6 +72,9 @@ struct PillTabBar<Tab: PillTab>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
+        // Set apart from other buttons with the same label — a story row's
+        // Comments button sits right below the Comments pill.
+        .accessibilityIdentifier("pillTab")
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }

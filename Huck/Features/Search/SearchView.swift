@@ -25,6 +25,11 @@ struct SearchView: View {
     @State private var filters = SearchFilters()
     @State private var isShowingFilters = false
 
+    /// Whether the search field is active. Set on selecting this tab, which
+    /// `tabViewSearchActivation(.searchTabSelection)` stops doing on its own
+    /// once the tab view has a selection binding.
+    @State private var isSearchPresented = false
+
     /// Runs the queries and keeps their results. Owned here so results survive
     /// tab switches and trips into a story and back.
     @State private var model = SearchModel()
@@ -47,7 +52,7 @@ struct SearchView: View {
     var body: some View {
         NavigationStack(path: $path) {
             searchContent
-                .searchable(text: $searchText)
+                .searchable(text: $searchText, isPresented: $isSearchPresented)
                 // Nothing searched here wants a capital: Hacker News usernames
                 // are lowercase, and titles match regardless. Left on, the
                 // automatic capital on the first letter is a wrong username
@@ -75,6 +80,9 @@ struct SearchView: View {
         // link handling and upvote/favorite gating as the feed's.
         .inAppBrowser(path: $path)
         .storyActionsEnabled()
+        // On the stack, not its root, so returning from a result doesn't
+        // reopen the field — only selecting the tab does.
+        .onAppear { isSearchPresented = true }
     }
 
     private var searchContent: some View {

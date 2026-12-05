@@ -33,6 +33,13 @@ extension XCUIApplication {
         result.tap()
     }
 
+    /// The pill in a `PillTabBar` titled `title` — not, say, a story row's
+    /// Comments button.
+    @MainActor
+    func pillTab(_ title: String) -> XCUIElement {
+        buttons.matching(NSPredicate(format: "identifier == 'pillTab' AND label == %@", title)).firstMatch
+    }
+
     /// Drags the content up by `distance`, holding before lifting so it stops
     /// where the drag ends rather than flinging on.
     @MainActor

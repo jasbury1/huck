@@ -144,6 +144,54 @@ struct ThreadSplitNavigation<Root: View>: View {
     // leading column's actions are set outside the split view, and the detail
     // column's are applied to each of its pages directly, overriding them.
     var body: some View {
+        Group {
+            // Built only once the saved navigation is back, so the split view
+            // starts out with it. Collapsed, a split view doesn't follow pages
+            // and a compact column set after it's first laid out: it went on
+            // showing the tab's first page, then the thread alone on the next
+            // visit, with Back skipping the pages under it and re-taps of the
+            // tab doing nothing.
+            if hasRestored {
+                splitView
+            } else {
+                Color.clear
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { splitWidth = $0 }
+        // Over both columns, so a thread's composer centers over the keyboard
+        // — which spans the window — rather than over the thread's column.
+        .hostsCommentComposer()
+        .inAppBrowser(path: $path)
+        // Outside `inAppBrowser`, so links to threads followed in the leading
+        // column open beside it as well.
+        .environment(\.openThread, OpenThreadAction { thread, _ in
+            open(thread)
+        })
+        // Out here, like the actions above, to reach pages pushed in the
+        // leading column. The detail column's pages are given their own.
+        .environment(\.scrollToTopRequests, scrollToTopRequests)
+        .environment(\.markTabReselectStop, TabReselectStopAction { depth in
+            reselectStop = depth
+        })
+        // Before the split view is first built, which waits on it.
+        .onAppear { restore() }
+        .onChange(of: path) {
+            savedPath = Self.encoded(path)
+            // Backed out past it, so it no longer stops anything.
+            if let reselectStop, path.count < reselectStop {
+                self.reselectStop = nil
+            }
+        }
+        .onChange(of: selectedThread) { savedThread = selectedThread.flatMap { try? JSONEncoder().encode($0) } }
+        .onChange(of: linkRouter?.pending, initial: true) {
+            guard opensRoutedLinks, let link = linkRouter?.pending else { return }
+            linkRouter?.pending = nil
+            open(link)
+        }
+        .onChange(of: tabReselections) { returnToStart() }
+    }
+
+    private var splitView: some View {
         NavigationSplitView(preferredCompactColumn: $preferredCompactColumn) {
             NavigationStack(path: $path) {
                 root()
@@ -182,37 +230,6 @@ struct ThreadSplitNavigation<Root: View>: View {
                 }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { splitWidth = $0 }
-        // Over both columns, so a thread's composer centers over the keyboard
-        // — which spans the window — rather than over the thread's column.
-        .hostsCommentComposer()
-        .inAppBrowser(path: $path)
-        // Outside `inAppBrowser`, so links to threads followed in the leading
-        // column open beside it as well.
-        .environment(\.openThread, OpenThreadAction { thread, _ in
-            open(thread)
-        })
-        // Out here, like the actions above, to reach pages pushed in the
-        // leading column. The detail column's pages are given their own.
-        .environment(\.scrollToTopRequests, scrollToTopRequests)
-        .environment(\.markTabReselectStop, TabReselectStopAction { depth in
-            reselectStop = depth
-        })
-        .task { restore() }
-        .onChange(of: path) {
-            savedPath = Self.encoded(path)
-            // Backed out past it, so it no longer stops anything.
-            if let reselectStop, path.count < reselectStop {
-                self.reselectStop = nil
-            }
-        }
-        .onChange(of: selectedThread) { savedThread = selectedThread.flatMap { try? JSONEncoder().encode($0) } }
-        .onChange(of: linkRouter?.pending, initial: true) {
-            guard opensRoutedLinks, let link = linkRouter?.pending else { return }
-            linkRouter?.pending = nil
-            open(link)
-        }
-        .onChange(of: tabReselections) { returnToStart() }
     }
 
     /// Answers a tap on the tab's own tab-bar item, going back a step at a
