@@ -100,18 +100,33 @@ struct StoryCellView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                // Clicking the username takes you to that user's page
                 VStack(alignment: .leading, spacing: actionsSpacing) {
-                    Button(action: {
-                        path.append(ItemNavigation.userProfile(user: storyData.by))
-                    }) {
-                        Text("By \(storyData.by)")
-                            .font(.subheadline)
-                            .foregroundStyle(.gray)
+                    // The byline: the author, which opens their profile, then
+                    // the post's age, set lighter as it isn't tappable.
+                    HStack(spacing: 4) {
+                        Button(action: {
+                            path.append(ItemNavigation.userProfile(user: storyData.by))
+                        }) {
+                            Text("By \(Text(storyData.by).bold())")
+                                .foregroundStyle(.gray)
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Posted by \(storyData.by)"))
+                        .accessibilityHint(Text("Shows their profile"))
+
+                        Group {
+                            Text(verbatim: "·")
+                                .accessibilityHidden(true)
+                            Text(storyData.timestamp.ageString())
+                                .fixedSize()
+                                .accessibilityLabel(Text("Posted \(storyData.timestamp, format: .relative(presentation: .named))"))
+                        }
+                        // A shade lighter than the author's gray, but still
+                        // easy to read.
+                        .foregroundStyle(.gray.opacity(0.75))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Posted by \(storyData.by)"))
-                    .accessibilityHint(Text("Shows their profile"))
+                    .font(.footnote)
 
                     // Counts are abbreviated ("1.9K") and each label is held to
                     // one line, so a narrow column — the feed beside a thread on
@@ -154,18 +169,6 @@ struct StoryCellView: View {
                         .accessibilityLabel(Text("Comments"))
                         .accessibilityValue(Text(storyData.commentCount, format: .number))
                         .accessibilityIdentifier("story.comments")
-
-                        // Timestamp
-                        HStack {
-                            Image(systemName: "clock")
-                                .foregroundColor(.gray)
-                            Text(storyData.timestamp.ageString())
-                                .font(.footnote)
-                                .foregroundStyle(.gray)
-                                .fixedSize()
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text("Posted \(storyData.timestamp, format: .relative(presentation: .named))"))
 
                         // Share the post's Hacker News page via the share sheet.
                         ShareLink(item: storyData.hackerNewsURL) {
