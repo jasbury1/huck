@@ -38,8 +38,7 @@ struct StoryList: View {
                     // single scroll target.
                     VStack(spacing: 0) {
                         StoryCellView(model: story, path: $path)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
+                            .padding(StoryCellView.rowInsets)
                             // Warm the window of stories below this row before they scroll in.
                             .onAppear {
                                 Task { await feed.prefetchAhead(after: story.id, using: api) }

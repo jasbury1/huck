@@ -56,6 +56,11 @@ struct StoryCellView: View {
     @ScaledMetric(relativeTo: .body) private var titleSpacing: CGFloat = 12
     @ScaledMetric(relativeTo: .body) private var actionsSpacing: CGFloat = 8
 
+    /// The margins around a story row, set here rather than by each list so
+    /// the row's tap highlight can reach exactly to its edges. Lists take them
+    /// as row insets; `StoryList`, a stack, pads its rows by them.
+    static let rowInsets = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+
     init(model: StoryModel, path: Binding<NavigationPath>) {
         storyData = model
         _path = path
@@ -75,6 +80,7 @@ struct StoryCellView: View {
         }
         // Keyed on whether thumbnails show, so turning them back on loads the
         // ones skipped while they were hidden.
+        .listRowInsets(Self.rowInsets)
         .task(id: showsThumbnail) {
             await storyData.fetchData(using: api, loadsThumbnail: showsThumbnail)
         }
@@ -115,6 +121,8 @@ struct StoryCellView: View {
                         .accessibilityLabel(Text("Posted by \(storyData.by)"))
                         .accessibilityHint(Text("Shows their profile"))
 
+                        // Not interactive, so a tap on it is left to the row
+                        // behind, which opens the comments.
                         Group {
                             Text(verbatim: "·")
                                 .accessibilityHidden(true)
@@ -125,6 +133,7 @@ struct StoryCellView: View {
                         // A shade lighter than the author's gray, but still
                         // easy to read.
                         .foregroundStyle(.gray.opacity(0.75))
+                        .allowsHitTesting(false)
                     }
                     .font(.footnote)
 
@@ -189,12 +198,39 @@ struct StoryCellView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel(isFavorited ? Text("Unfavorite") : Text("Favorite"))
                     }
+                    // A near-miss between two of the buttons does nothing,
+                    // rather than falling through to the row and opening the
+                    // comments. Only as wide as the buttons, so the space to
+                    // their right still opens them.
+                    .contentShape(.rect)
+                    .onTapGesture {}
                 }
             }
             Spacer()
             if showsThumbnail, thumbnailPosition == .right {
                 thumbnailButton
             }
+        }
+        // A tap anywhere in the row that isn't one of its buttons — the space
+        // around the text, beside the thumbnail, past the actions — opens the
+        // comments, with the row highlighting while pressed. It sits behind
+        // the content, so the buttons in front keep their own taps, and
+        // reaches out over the row's insets to its edges. Hidden from
+        // VoiceOver, which already has the Comments button.
+        .background {
+            Button {
+                openThread(.textStory(id: storyId), from: $path)
+            } label: {
+                Color.clear
+            }
+            .buttonStyle(RowHighlightButtonStyle())
+            .padding(EdgeInsets(
+                top: -Self.rowInsets.top,
+                leading: -Self.rowInsets.leading,
+                bottom: -Self.rowInsets.bottom,
+                trailing: -Self.rowInsets.trailing
+            ))
+            .accessibilityHidden(true)
         }
     }
 
@@ -254,6 +290,16 @@ struct StoryCellView: View {
         case .unknown:
             break
         }
+    }
+}
+
+/// Draws a story row's pressed state the way a system list row highlights
+/// when tapped.
+private struct RowHighlightButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(.rect)
+            .background(configuration.isPressed ? Color(.systemGray4) : .clear)
     }
 }
 
