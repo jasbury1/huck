@@ -28,6 +28,34 @@ nonisolated struct FirebaseStoryData: Codable, Sendable {
     let parts: [Int]?
 }
 
+/// What the Firebase `item` endpoint returns for a story's id: the story, or
+/// nothing to show. An id that was never used comes back as `null`, and a
+/// deleted or killed story as an item without its title or author — neither
+/// of which would decode as `FirebaseStoryData`.
+nonisolated enum FirebaseStoryItem: Decodable, Sendable {
+    case story(FirebaseStoryData)
+    case unavailable
+
+    private nonisolated struct Status: Decodable {
+        let deleted: Bool?
+        let dead: Bool?
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .unavailable
+            return
+        }
+        let status = try container.decode(Status.self)
+        if status.deleted == true || status.dead == true {
+            self = .unavailable
+        } else {
+            self = try .story(container.decode(FirebaseStoryData.self))
+        }
+    }
+}
+
 /// One of a poll's options as returned by the Firebase `item` endpoint. Its
 /// `score` is the option's vote count. Algolia carries these items too, but
 /// without their text, so Firebase is the only source for what an option says.
@@ -44,6 +72,9 @@ nonisolated struct FirebasePollOptionData: Codable, Sendable {
 /// decode and drop the whole comment.
 nonisolated struct FirebaseCommentData: Codable, Sendable {
     let id: Int
+    /// `comment` for a comment. The endpoint answers for any item, and a
+    /// story decodes here too, so a caller that can't be sure checks this.
+    let type: String?
     let by: String?
     let kids: [Int]?
     let parent: Int?
@@ -108,12 +139,17 @@ struct FirebaseAPIService {
 
     // MARK: Fetching
 
-    func getStoryIdsAsync(kind: FeedKind) async -> [Int] {
-        await transport.json(fromURL: Self.storyIdsURL(kind: kind)) ?? []
+    func getStoryIdsAsync(kind: FeedKind) async throws -> [Int] {
+        try await transport.decoded(fromURL: Self.storyIdsURL(kind: kind))
     }
 
-    func getStoryAsync(id: Int) async -> FirebaseStoryData? {
-        await transport.json(fromURL: Self.itemURL(id: id))
+    /// A story, or `APIError.notFound` if it doesn't exist, or has been
+    /// deleted or killed — Hacker News keeps those items, but with nothing
+    /// left to show.
+    func getStoryAsync(id: Int) async throws -> FirebaseStoryData {
+        let item: FirebaseStoryItem = try await transport.decoded(fromURL: Self.itemURL(id: id))
+        guard case let .story(story) = item else { throw APIError.notFound }
+        return story
     }
 
     func getUserAsync(username: String) async -> FirebaseUserData? {
@@ -121,12 +157,15 @@ struct FirebaseAPIService {
     }
 
     /// Just enough of any item to say what it is and what it hangs from.
-    func getItemHeaderAsync(id: Int) async -> FirebaseItemHeader? {
-        await transport.json(fromURL: Self.itemURL(id: id))
+    /// Throws `APIError.notFound` for an id with no item.
+    func getItemHeaderAsync(id: Int) async throws -> FirebaseItemHeader {
+        let header: FirebaseItemHeader? = try await transport.decoded(fromURL: Self.itemURL(id: id))
+        guard let header else { throw APIError.notFound }
+        return header
     }
 
-    func getPollOptionAsync(id: Int) async -> FirebasePollOptionData? {
-        await transport.json(fromURL: Self.itemURL(id: id))
+    func getPollOptionAsync(id: Int) async throws -> FirebasePollOptionData {
+        try await transport.decoded(fromURL: Self.itemURL(id: id))
     }
 
     func getCommentAsync(id: Int) async -> FirebaseCommentData? {

@@ -10,13 +10,7 @@ import SwiftUI
 
 struct AccountView: View {
     @Environment(UserSession.self) private var session
-    /// Set where Settings is a tab of its own, making the gear redundant.
-    @Environment(\.showsSettingsTab) private var showsSettingsTab
     @State private var path = NavigationPath()
-
-    /// Whether the Settings sheet is presented. Settings lives here rather than
-    /// in its own tab, so this is the app's only way in.
-    @State private var showingSettings = false
 
     /// Whether the login sheet is presented. Owned here rather than in
     /// `UserView` because both the signed-out profile's "Sign In" card and the
@@ -30,7 +24,7 @@ struct AccountView: View {
         // actions that work without an account, and offers its own login sheet.
         // Side by side when there's room: the profile on the left, the thread of
         // a post or comment opened from it on the right.
-        ThreadSplitNavigation(path: $path) {
+        ThreadSplitNavigation(restorationID: "account", path: $path) {
             UserView(
                 username: session.username,
                 path: $path,
@@ -39,30 +33,14 @@ struct AccountView: View {
             .navigationDestination(for: ItemNavigation.self) { navigation in
                 StoryDetailsView(from: navigation, path: $path)
             }
-            // The gear goes only where Settings has no tab of its own.
-            .toolbar {
-                if !showsSettingsTab {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            showingSettings = true
-                        } label: {
-                            Label("Settings", systemImage: "gearshape")
-                        }
-                    }
-                }
-            }
             // Present signed in or out, so the overflow button never
             // shifts position underneath a tap.
             .toolbarOverflowMenu {
                 accountMenu
             }
         }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView()
-        }
         .sheet(isPresented: $showingLogin) {
             LoginView()
-                .presentationDragIndicator(.visible)
         }
         // Signing in is the login sheet's whole purpose, so it's done the moment
         // an account appears; the page behind it fills in on its own.

@@ -17,14 +17,14 @@ struct StoryThumbnailView: View {
     var body: some View {
         ZStack {
             switch status {
-            // case .loading:
-            // ProgressView()
             case let .image(image):
                 image
                     .resizable()
                     .scaledToFill()
             case .text:
-                Color(.systemGray6)
+                // The secondary background, which in the system's themes is
+                // `systemGray6`.
+                Rectangle().fill(.themeSecondaryBackground)
                 Image(systemName: "text.alignleft")
                     .resizable()
                     .scaledToFit()
@@ -39,8 +39,8 @@ struct StoryThumbnailView: View {
                     .foregroundStyle(Color(.systemFill))
             }
         }
-        .clipped()
         .frame(width: size, height: size)
-        .cornerRadius(15)
+        // Rounded in proportion, so every size has the same shape.
+        .clipShape(.rect(cornerRadius: size * 15 / 70))
     }
 }

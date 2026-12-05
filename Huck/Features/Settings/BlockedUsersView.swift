@@ -15,30 +15,35 @@ struct BlockedUsersView: View {
 
     var body: some View {
         List {
-            Section {
-                ForEach(blockedUsers.sortedUsernames, id: \.self) { username in
-                    HStack {
-                        Text(username)
-                        Spacer()
-                        Button("Unblock") {
-                            unblock(username)
+            // Every section takes the theme's row color.
+            Group {
+                Section {
+                    ForEach(blockedUsers.sortedUsernames, id: \.self) { username in
+                        HStack {
+                            Text(username)
+                            Spacer()
+                            Button("Unblock") {
+                                unblock(username)
+                            }
+                            .buttonStyle(.borderless)
                         }
-                        .buttonStyle(.borderless)
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button("Unblock", role: .destructive) {
-                            unblock(username)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button("Unblock", role: .destructive) {
+                                unblock(username)
+                            }
+                            // The inherited tint beats the destructive role's red.
+                            .tint(.red)
                         }
-                        // The inherited tint beats the destructive role's red.
-                        .tint(.red)
                     }
-                }
-            } footer: {
-                if !blockedUsers.usernames.isEmpty {
-                    Text("Their stories and comments are hidden in Huck on this device. Hacker News isn't told.")
+                } footer: {
+                    if !blockedUsers.usernames.isEmpty {
+                        Text("Their stories and comments are hidden in Huck on this device. Hacker News isn't told.")
+                    }
                 }
             }
+            .themedRowBackground()
         }
+        .themedScreenBackground(grouped: true)
         .overlay {
             if blockedUsers.usernames.isEmpty {
                 ContentUnavailableView(

@@ -20,8 +20,11 @@ struct StoryCellView: View {
     @Environment(\.openInAppBrowser) private var openInAppBrowser
     @Environment(\.openThread) private var openThread
 
-    /// Which side the thumbnail sits on; set from the Thumbnail Position setting.
-    @Environment(\.storyRowLayout) private var layout
+    /// Which side the thumbnail sits on, and how large it is; set from the
+    /// Thumbnail Position and Thumbnail Size settings.
+    @Environment(\.thumbnailPosition) private var thumbnailPosition
+    @Environment(\.thumbnailSize) private var thumbnailSize
+    private var showsThumbnail: Bool { thumbnailSize.side != nil }
 
     /// Shared interaction state (drives the upvote arrow's color) and the upvote
     /// action (handles the login gate and the vote toggle).
@@ -48,41 +51,66 @@ struct StoryCellView: View {
     /// so this row stays in sync with the story's other views.
     private var displayedScore: Int { storyData.score + interactionStore.scoreDelta(for: storyId) }
 
+    /// The gaps around the byline at the reader's text size: a little tighter
+    /// below it, so it reads as part of the action row rather than the title.
+    @ScaledMetric(relativeTo: .body) private var titleSpacing: CGFloat = 12
+    @ScaledMetric(relativeTo: .body) private var actionsSpacing: CGFloat = 8
+
+    /// The margins around a story row, set here rather than by each list so
+    /// the row's tap highlight can reach exactly to its edges. Lists take them
+    /// as row insets; `StoryList`, a stack, pads its rows by them.
+    static let rowInsets = EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+
     init(model: StoryModel, path: Binding<NavigationPath>) {
         storyData = model
         _path = path
     }
 
     var body: some View {
+        Group {
+            if storyData.isUnavailable {
+                UnavailableStoryRow()
+            } else if let error = storyData.loadError {
+                FailedStoryRow(error: error) {
+                    await storyData.fetchData(using: api, loadsThumbnail: showsThumbnail)
+                }
+            } else {
+                storyRow
+            }
+        }
+        // Keyed on whether thumbnails show, so turning them back on loads the
+        // ones skipped while they were hidden.
+        .listRowInsets(Self.rowInsets)
+        .task(id: showsThumbnail) {
+            await storyData.fetchData(using: api, loadsThumbnail: showsThumbnail)
+        }
+    }
+
+    private var storyRow: some View {
         HStack {
-            if layout == .wide {
+            if showsThumbnail, thumbnailPosition == .left {
                 thumbnailButton
                     // More room than the stack's spacing alone, so the image
                     // doesn't crowd the title beside it.
                     .padding(.trailing, 8)
             }
-            VStack(alignment: .leading) {
-                switch storyData.storyType {
-                case .unknown:
-                    titleText
-                case .link, .text:
-                    Button(action: openStory) {
+            VStack(alignment: .leading, spacing: titleSpacing) {
+                Group {
+                    switch storyData.storyType {
+                    case .unknown:
                         titleText
+                    case .link, .text:
+                        Button(action: openStory) {
+                            titleText
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-
-                Text("")
-                // Clicking the username takes you to that user's page
-                VStack(alignment: .leading) {
-                    Button(action: {
+                VStack(alignment: .leading, spacing: actionsSpacing) {
+                    StoryByline(author: storyData.by, timestamp: storyData.timestamp) {
                         path.append(ItemNavigation.userProfile(user: storyData.by))
-                    }) {
-                        Text("\(storyData.by)")
-                            .font(.footnote)
-                            .foregroundStyle(.gray)
                     }
-                    .buttonStyle(.plain)
+                    .font(.subheadline)
 
                     // Counts are abbreviated ("1.9K") and each label is held to
                     // one line, so a narrow column — the feed beside a thread on
@@ -95,7 +123,11 @@ struct StoryCellView: View {
                         }) {
                             HStack {
                                 Image(systemName: "arrow.up")
+                                    .fontWeight(isUpvoted ? .bold : .regular)
                                     .foregroundColor(isUpvoted ? .orange : .gray)
+                                    // Bounces as the vote lands — not on the tap
+                                    // itself, which may only ask for a login.
+                                    .symbolEffect(.bounce.up, value: isUpvoted)
                                 Text(displayedScore, format: .compactCount)
                                     .font(.footnote)
                                     .foregroundStyle(isUpvoted ? .orange : .gray)
@@ -103,6 +135,10 @@ struct StoryCellView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(isUpvoted ? Text("Remove Upvote") : Text("Upvote"))
+                        // A plain number: grammar agreement (`inflect:`) costs too
+                        // much to redo for every row on every redraw.
+                        .accessibilityValue(Text(displayedScore, format: .number))
 
                         // Button to view the comments
                         Button(action: {
@@ -118,15 +154,9 @@ struct StoryCellView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Comments"))
+                        .accessibilityValue(Text(storyData.commentCount, format: .number))
                         .accessibilityIdentifier("story.comments")
-
-                        // Timestamp
-                        Image(systemName: "clock")
-                            .foregroundColor(.gray)
-                        Text(storyData.timestamp.ageString())
-                            .font(.footnote)
-                            .foregroundStyle(.gray)
-                            .fixedSize()
 
                         // Share the post's Hacker News page via the share sheet.
                         ShareLink(item: storyData.hackerNewsURL) {
@@ -134,6 +164,7 @@ struct StoryCellView: View {
                                 .foregroundColor(.gray)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Share"))
 
                         // Favorite the post. The heart fills red once favorited;
                         // the action handles login and the toggle.
@@ -142,18 +173,46 @@ struct StoryCellView: View {
                         }) {
                             Image(systemName: isFavorited ? "heart.fill" : "heart")
                                 .foregroundColor(isFavorited ? .red : .gray)
+                                // Fills in place and bounces as the favorite lands.
+                                .contentTransition(.symbolEffect(.replace))
+                                .symbolEffect(.bounce, value: isFavorited)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(isFavorited ? Text("Unfavorite") : Text("Favorite"))
                     }
+                    // A near-miss between two of the buttons does nothing,
+                    // rather than falling through to the row and opening the
+                    // comments. Only as wide as the buttons, so the space to
+                    // their right still opens them.
+                    .contentShape(.rect)
+                    .onTapGesture {}
                 }
             }
             Spacer()
-            if layout == .standard {
+            if showsThumbnail, thumbnailPosition == .right {
                 thumbnailButton
             }
         }
-        .task {
-            await storyData.fetchData(using: api)
+        // A tap anywhere in the row that isn't one of its buttons — the space
+        // around the text, beside the thumbnail, past the actions — opens the
+        // comments, with the row highlighting while pressed. It sits behind
+        // the content, so the buttons in front keep their own taps, and
+        // reaches out over the row's insets to its edges. Hidden from
+        // VoiceOver, which already has the Comments button.
+        .background {
+            Button {
+                openThread(.textStory(id: storyId), from: $path)
+            } label: {
+                Color.clear
+            }
+            .buttonStyle(RowHighlightButtonStyle())
+            .padding(EdgeInsets(
+                top: -Self.rowInsets.top,
+                leading: -Self.rowInsets.leading,
+                bottom: -Self.rowInsets.bottom,
+                trailing: -Self.rowInsets.trailing
+            ))
+            .accessibilityHidden(true)
         }
     }
 
@@ -175,22 +234,25 @@ struct StoryCellView: View {
     }
 
     /// The thumbnail, navigating to the story just like the title does.
+    /// Nothing when thumbnails are hidden.
     @ViewBuilder
     private var thumbnailButton: some View {
-        switch storyData.storyType {
-        case .unknown:
-            thumbnail
-        case .link, .text:
-            Button(action: openStory) {
-                thumbnail
+        if let side = thumbnailSize.side {
+            switch storyData.storyType {
+            case .unknown:
+                thumbnail(side: side)
+            case .link, .text:
+                Button(action: openStory) {
+                    thumbnail(side: side)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 
     /// The image thumbnail (or its placeholder while loading / for text posts).
-    private var thumbnail: some View {
-        StoryThumbnailView(status: storyData.thumbnailStatus)
+    private func thumbnail(side: CGFloat) -> some View {
+        StoryThumbnailView(status: storyData.thumbnailStatus, size: side)
     }
 
     /// Navigates to the story: the linked page opens in the in-app Safari
@@ -213,23 +275,62 @@ struct StoryCellView: View {
     }
 }
 
-/// How a story row arranges its parts. `standard` is the iPhone row, with the
-/// thumbnail trailing. `wide` moves the thumbnail to the leading edge — by
-/// choice in Settings, or automatically for a window shaped wider than an
-/// iPhone's, such as an iPhone Duo, open or closed. Either way the author and
-/// actions sit under the title.
-enum StoryRowLayout {
-    case standard
-    case wide
-
-    /// The automatic choice for a window of `windowSize`: wide wherever the
-    /// window is squarer than an iPhone's, in either orientation, so a sideways
-    /// iPhone stays standard.
-    init(windowSize: CGSize) {
-        self = windowSize.isSquarerThanPhone ? .wide : .standard
+/// Draws a story row's pressed state the way a system list row highlights
+/// when tapped.
+private struct RowHighlightButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(.rect)
+            .background(configuration.isPressed ? Color(.systemGray4) : .clear)
     }
 }
 
-extension EnvironmentValues {
-    @Entry var storyRowLayout = StoryRowLayout.standard
+/// The row for a story that's been deleted or killed. Hacker News keeps the
+/// id, so it can linger in a collection or a favorites list, but there's
+/// nothing left of it to show.
+private struct UnavailableStoryRow: View {
+    var body: some View {
+        Label("This story is no longer available.", systemImage: "eye.slash")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+    }
+}
+
+/// The row for a story that couldn't be loaded, with a way to try again. The
+/// row also retries by itself each time it scrolls back into view.
+private struct FailedStoryRow: View {
+    let error: any Error
+    let retry: () async -> Void
+
+    @State private var isRetrying = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Couldn't Load Story")
+                    .font(.subheadline.weight(.medium))
+                Text(error.readerMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button {
+                Task {
+                    isRetrying = true
+                    await retry()
+                    isRetrying = false
+                }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .themeTint()
+            .disabled(isRetrying)
+            .accessibilityLabel(Text("Try Again"))
+        }
+        .padding(.vertical, 8)
+    }
 }

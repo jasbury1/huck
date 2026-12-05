@@ -27,13 +27,23 @@ final class PaginatedFeed<Element> {
     private(set) var hasMore = true
     /// True while a page fetch is in flight, guarding against overlapping loads.
     private(set) var isLoading = false
+    /// Why the last page load failed, or `nil` if it didn't. Cleared by the
+    /// next load to succeed. With no items loaded it's the page's failure;
+    /// with some, it's the next page's, shown at the foot of the list.
+    private(set) var loadError: (any Error)?
+
+    /// Whether the feed loaded and has no items at all — as opposed to not
+    /// having loaded them yet, or failing to.
+    var isEmpty: Bool {
+        items.isEmpty && !hasMore && loadError == nil
+    }
 
     /// Zero-based index of the next page to request.
     private var nextPage = 0
 
     /// Fetches one page, from `api` if the source is remote, and reports
     /// whether any remain after it.
-    typealias PageLoader = (_ api: any HackerNewsService, _ page: Int) async -> (elements: [Element], hasMore: Bool)
+    typealias PageLoader = (_ api: any HackerNewsService, _ page: Int) async throws -> (elements: [Element], hasMore: Bool)
     private let loadPage: PageLoader
 
     init(loadPage: @escaping PageLoader) {
@@ -42,34 +52,46 @@ final class PaginatedFeed<Element> {
 
     /// Loads the next page and appends it. The first call (page 0) is the initial
     /// load, so callers never need a separate first-page path. Re-entrant calls
-    /// and calls past the end of the list are no-ops.
+    /// and calls past the end of the list are no-ops. A failure is kept in
+    /// `loadError`, and calling this again retries the same page.
     func loadMore(using api: any HackerNewsService) async {
         guard !isLoading, hasMore else { return }
         isLoading = true
         defer { isLoading = false }
 
-        let result = await loadPage(api, nextPage)
-        items.append(contentsOf: result.elements)
-        hasMore = result.hasMore
-        nextPage += 1
+        do {
+            let result = try await loadPage(api, nextPage)
+            loadError = nil
+            items.append(contentsOf: result.elements)
+            hasMore = result.hasMore
+            nextPage += 1
+        } catch {
+            if !error.isCancellation { loadError = error }
+        }
     }
 
     /// Rebuilds the list from its first page, for pull-to-refresh. Later pages
     /// are dropped and page back in as the list is scrolled.
     ///
-    /// The API layer reports a failed fetch as an empty page, so an empty
-    /// first page over a populated list leaves the list as it was — a dropped
-    /// connection shouldn't wipe what's already on screen.
-    func refresh(using api: any HackerNewsService) async {
+    /// If that fails, what's on screen stays — a dropped connection shouldn't
+    /// wipe it — and the error is thrown for the caller to report. With nothing
+    /// on screen, the failure is also kept in `loadError`, as the page's own.
+    func refresh(using api: any HackerNewsService) async throws {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
 
-        let result = await loadPage(api, 0)
-        guard !result.elements.isEmpty || items.isEmpty else { return }
-        items = result.elements
-        hasMore = result.hasMore
-        nextPage = 1
+        do {
+            let result = try await loadPage(api, 0)
+            loadError = nil
+            items = result.elements
+            hasMore = result.hasMore
+            nextPage = 1
+        } catch {
+            if error.isCancellation { return }
+            if items.isEmpty { loadError = error }
+            throw error
+        }
     }
 
     /// Drops loaded items, for when the reader has removed one at the source —
@@ -88,7 +110,7 @@ extension PaginatedFeed where Element == UserComment {
     /// Comments authored by a user.
     static func userComments(username: String) -> PaginatedFeed {
         PaginatedFeed { api, page in
-            let result = await api.getUserComments(username: username, page: page)
+            let result = try await api.getUserComments(username: username, page: page)
             return (result.comments, result.hasMore)
         }
     }
@@ -100,7 +122,17 @@ extension PaginatedFeed where Element == UserComment {
     /// face.
     static func likedComments(username: String, in store: InteractionStore) -> PaginatedFeed {
         PaginatedFeed { _, page in
-            let result = await store.likedComments(username: username, page: page)
+            let result = try await store.likedComments(username: username, page: page)
+            return (result.comments, result.hasMore)
+        }
+    }
+
+    /// A user's favorited comments, scraped from news.ycombinator. Routed
+    /// through `InteractionStore` for the same reason as `likedComments`: the
+    /// reader's own list fills in the hearts on the rows it shows.
+    static func favoriteComments(username: String, in store: InteractionStore) -> PaginatedFeed {
+        PaginatedFeed { _, page in
+            let result = try await store.favoriteComments(username: username, page: page)
             return (result.comments, result.hasMore)
         }
     }
@@ -110,7 +142,7 @@ extension PaginatedFeed where Element == UserComment {
     /// story results they need no second fetch to render.
     static func searchComments(_ query: SearchQuery) -> PaginatedFeed {
         PaginatedFeed { api, page in
-            let result = await api.searchComments(
+            let result = try await api.searchComments(
                 query: query.text,
                 tags: query.tags,
                 numericFilters: query.numericFilters,
@@ -133,7 +165,7 @@ extension PaginatedFeed where Element == User {
     /// forgiven — see `HackerNewsAPI.findUser(named:)`.
     static func user(named username: String) -> PaginatedFeed {
         PaginatedFeed { api, page in
-            guard page == 0, let user = await api.findUser(named: username) else {
+            guard page == 0, let user = try await api.findUser(named: username) else {
                 return ([], false)
             }
             return ([user], false)

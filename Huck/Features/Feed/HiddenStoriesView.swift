@@ -29,40 +29,45 @@ struct HiddenStoriesView: View {
         Group {
             if let feed {
                 List {
-                    ForEach(feed.stories) { story in
-                        StoryCellView(model: story, path: $path)
-                            .onAppear {
-                                Task { await feed.prefetchAhead(after: story.id, using: api) }
-                            }
-                            // Where Hide sits on a feed's rows, so undoing it is
-                            // the same gesture.
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button {
-                                    interactionStore.setHidden(false, for: story.id)
-                                } label: {
-                                    Label("Unhide", systemImage: "eye")
+                    // Rows leave the theme's background showing through.
+                    Group {
+                        ForEach(feed.stories) { story in
+                            StoryCellView(model: story, path: $path)
+                                .onAppear {
+                                    Task { await feed.prefetchAhead(after: story.id, using: api) }
                                 }
-                                // Explicit, as every swipe action needs.
-                                .tint(.gray)
-                            }
-                            // The feed's long-press menu, with Unhide where
-                            // the feed offers Hide.
-                            .contextMenu {
-                                Group {
-                                    StoryOptions(story: story)
-                                    Section {
-                                        Button("Unhide", systemImage: "eye") {
-                                            interactionStore.setHidden(false, for: story.id)
+                                // Where Hide sits on a feed's rows, so undoing it is
+                                // the same gesture.
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button {
+                                        interactionStore.setHidden(false, for: story.id)
+                                    } label: {
+                                        Label("Unhide", systemImage: "eye")
+                                    }
+                                    // Explicit, as every swipe action needs.
+                                    .tint(.gray)
+                                }
+                                // The feed's long-press menu, with Unhide where
+                                // the feed offers Hide.
+                                .contextMenu {
+                                    Group {
+                                        StoryOptions(story: story)
+                                        Section {
+                                            Button("Unhide", systemImage: "eye") {
+                                                interactionStore.setHidden(false, for: story.id)
+                                            }
                                         }
                                     }
+                                    // Icons match their text, not the app's orange
+                                    // tint.
+                                    .tint(.primary)
                                 }
-                                // Icons match their text, not the app's orange
-                                // tint.
-                                .tint(.primary)
-                            }
+                        }
                     }
+                    .themedRowBackground(grouped: false)
                 }
                 .listStyle(.plain)
+                .themedScreenBackground()
                 .overlay {
                     if feed.stories.isEmpty, !feed.hasMore {
                         EmptyFeedView(

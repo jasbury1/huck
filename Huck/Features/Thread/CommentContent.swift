@@ -8,21 +8,6 @@
 import SwiftUI
 
 private extension Color {
-    /// Marks the story's submitter on their own comments.
-    ///
-    /// Not plain `.orange`: at this text size, system orange against a light
-    /// background lands around 2:1 contrast, which is muddy for everyone and
-    /// unreadable for anyone who depends on contrast. This darkens it to about
-    /// 4.6:1 there, clearing WCAG AA while still reading as orange rather than
-    /// brown. Only the light appearance is changed — in dark mode the standard
-    /// orange already sits near 10:1 against the background, so darkening it
-    /// would take contrast away rather than add it.
-    static let storySubmitter = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? .systemOrange
-            : UIColor(red: 0.72, green: 0.36, blue: 0, alpha: 1)
-    })
-
     /// Marks a new account, as Hacker News does with its green names.
     ///
     /// Deliberately muted. HN's own green is a bright `#3c963c`, which here
@@ -61,7 +46,8 @@ extension Color {
         if let reader, author == reader {
             .red
         } else if author == storyAuthor {
-            .storySubmitter
+            // The story's submitter, in the app's orange.
+            .orange
         } else if isNewUser {
             .newUser
         } else {
@@ -133,7 +119,7 @@ struct CommentContent<Accessory: View>: View {
         FormattedTextView(text: text, lineLimit: lineLimit)
             .font(.callout)
             // Links take the tint, which is primary outside content.
-            .tint(.orange)
+            .themeTint()
     }
 
     @ViewBuilder
@@ -232,7 +218,10 @@ struct CommentUpvoteButton: View {
         } label: {
             Image(systemName: "arrow.up")
                 .font(.footnote)
+                .fontWeight(isUpvoted ? .bold : .regular)
                 .foregroundStyle(isUpvoted ? .orange : .gray)
+                // Bounces as the vote lands, as in the story row.
+                .symbolEffect(.bounce.up, value: isUpvoted)
                 .frame(
                     width: CommentHeaderMetrics.controlSize,
                     height: CommentHeaderMetrics.controlSize
@@ -241,6 +230,38 @@ struct CommentUpvoteButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isUpvoted ? "Remove upvote" : "Upvote")
+    }
+}
+
+/// A comment's favorite heart, filled red once favorited, as it is on a story
+/// cell. Sits beside the upvote arrow — or the score, on the reader's own
+/// comments, which can be favorited but not voted on.
+struct CommentFavoriteButton: View {
+    let id: Int
+
+    /// Drives the heart's fill. Shared app-wide, as for the arrow.
+    @Environment(InteractionStore.self) private var interactionStore
+    /// Handles the login gate and the toggle; see `storyActionsEnabled()`.
+    @Environment(\.favoriteComment) private var favoriteComment
+
+    private var isFavorited: Bool { interactionStore.isCommentFavorited(id) }
+
+    var body: some View {
+        Button {
+            favoriteComment(id: id)
+        } label: {
+            Image(systemName: isFavorited ? "heart.fill" : "heart")
+                .font(.footnote)
+                .foregroundStyle(isFavorited ? .red : .gray)
+                .symbolEffect(.bounce, value: isFavorited)
+                .frame(
+                    width: CommentHeaderMetrics.controlSize,
+                    height: CommentHeaderMetrics.controlSize
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isFavorited ? "Unfavorite" : "Favorite")
     }
 }
 
@@ -349,6 +370,7 @@ struct CommentOptionsMenu<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Comment Options")
     }
 }
 
@@ -382,6 +404,7 @@ private struct CommentDeletionModifier<Item>: ViewModifier {
                         do {
                             try await delete(item)
                         } catch {
+                            guard !error.isCancellation else { return }
                             self.error = error
                         }
                     }
@@ -393,7 +416,7 @@ private struct CommentDeletionModifier<Item>: ViewModifier {
             .alert("Couldn't Delete Comment", item: $error) { _ in
                 Button("OK", role: .cancel) {}
             } message: { error in
-                Text(error.localizedDescription)
+                Text(error.readerMessage)
             }
     }
 }

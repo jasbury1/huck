@@ -27,15 +27,15 @@ struct HackerNewsAPIFixtureTests {
     // MARK: Stories
 
     @Test(arguments: [FeedKind.topStories, .bestStories, .newStories, .showStories])
-    func feedsListTheirStories(kind: FeedKind) async {
-        let ids = await api.getStoryIds(kind: kind)
+    func feedsListTheirStories(kind: FeedKind) async throws {
+        let ids = try await api.getStoryIds(kind: kind)
         #expect(ids.count > 50)
         #expect(Set(ids).count == ids.count, "A feed lists each story once")
     }
 
     @Test func storiesAreMappedToDomainDetails() async throws {
-        let ids = await api.getStoryIds(kind: .topStories)
-        let story = try #require(await api.getStory(id: ids[0]))
+        let ids = try await api.getStoryIds(kind: .topStories)
+        let story = try await api.getStory(id: ids[0])
         #expect(!story.title.isEmpty)
         #expect(!story.by.isEmpty)
         #expect(story.timestamp < .now)
@@ -46,21 +46,21 @@ struct HackerNewsAPIFixtureTests {
     // MARK: Users
 
     @Test func readsAProfile() async throws {
-        let user = try #require(await api.getUser(for: "pg"))
+        let user = try await api.getUser(for: "pg")
         #expect(user.username == "pg")
         #expect(user.karma > 0)
     }
 
     @Test func findsAUserTypedWithACapital() async throws {
         // Only "pg" is recorded: the miss on "Pg" retries lowercased.
-        let user = try #require(await api.findUser(named: "Pg"))
+        let user = try #require(try await api.findUser(named: "Pg"))
         #expect(user.username == "pg")
     }
 
-    @Test func pagesThroughAUsersStories() async {
+    @Test func pagesThroughAUsersStories() async throws {
         var seen = Set<Int>()
         for page in 0..<3 {
-            let result = await api.getUserStories(username: "pg", page: page)
+            let result = try await api.getUserStories(username: "pg", page: page)
             #expect(result.ids.count == 20)
             #expect(result.hasMore)
             #expect(seen.isDisjoint(with: result.ids), "Page \(page) repeats an earlier page")
@@ -68,8 +68,8 @@ struct HackerNewsAPIFixtureTests {
         }
     }
 
-    @Test func readsAUsersComments() async {
-        let result = await api.getUserComments(username: "pg", page: 0)
+    @Test func readsAUsersComments() async throws {
+        let result = try await api.getUserComments(username: "pg", page: 0)
         #expect(result.comments.count == 20)
         #expect(result.hasMore)
         for comment in result.comments {
@@ -81,20 +81,29 @@ struct HackerNewsAPIFixtureTests {
 
     @Test func readsAnEmptyFavoritesPageAsEmptyNotFailed() async throws {
         // A news.ycombinator.com page, parsed from its HTML. pg has favorited
-        // nothing, and that must come back as an empty last page: `nil` means
-        // the page couldn't be read, and a caller treating the two alike
-        // would wrongly discard a list it failed to load.
-        let page = try #require(await api.getFavoriteStories(username: "pg", page: 0))
+        // nothing, and that must come back as an empty last page rather than
+        // a failure: a caller treating the two alike would wrongly discard a
+        // list it failed to load.
+        let page = try await api.getFavoriteStories(username: "pg", page: 0)
         #expect(page.ids.isEmpty)
         #expect(!page.hasMore)
     }
 
+    @Test func aMissingUserIsNotFound() async throws {
+        // Nothing is recorded for this name, which the fixtures answer as a
+        // 404 — what Algolia says for an account that doesn't exist.
+        await #expect(throws: APIError.notFound) {
+            try await api.getUser(for: "no-such-user-recorded")
+        }
+        #expect(try await api.findUser(named: "no-such-user-recorded") == nil)
+    }
+
     // MARK: Search
 
-    @Test func searchesStoriesAndComments() async {
-        let stories = await api.searchStoryIds(query: "swift", tags: ["story"], numericFilters: [], page: 0)
+    @Test func searchesStoriesAndComments() async throws {
+        let stories = try await api.searchStoryIds(query: "swift", tags: ["story"], numericFilters: [], page: 0)
         #expect(!stories.ids.isEmpty)
-        let comments = await api.searchComments(query: "swift", tags: ["comment"], numericFilters: [], page: 0)
+        let comments = try await api.searchComments(query: "swift", tags: ["comment"], numericFilters: [], page: 0)
         #expect(!comments.comments.isEmpty)
     }
 
@@ -112,7 +121,7 @@ struct HackerNewsAPIFixtureTests {
         try #require(!threads.isEmpty, "The recording opens a few threads")
         for id in threads {
             var final: [Huck.Comment] = []
-            for await snapshot in api.streamComments(for: id) {
+            for try await snapshot in api.streamComments(for: id) {
                 // Each snapshot only ever adds to the one before.
                 #expect(snapshot.count >= final.count)
                 #expect(zip(final, snapshot).allSatisfy { $0.id == $1.id })

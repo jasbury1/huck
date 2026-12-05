@@ -1,1 +1,1 @@
-hn,hackernews,ycombinator,yc,tech,startup,programming,developer,coding,software,github,headlines
+hn,tech,technology,startups,programming,developer,coding,software,headlines,discussion,forum,links

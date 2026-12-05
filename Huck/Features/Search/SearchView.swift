@@ -25,6 +25,11 @@ struct SearchView: View {
     @State private var filters = SearchFilters()
     @State private var isShowingFilters = false
 
+    /// Whether the search field is active. Set on selecting this tab, which
+    /// `tabViewSearchActivation(.searchTabSelection)` stops doing on its own
+    /// once the tab view has a selection binding.
+    @State private var isSearchPresented = false
+
     /// Runs the queries and keeps their results. Owned here so results survive
     /// tab switches and trips into a story and back.
     @State private var model = SearchModel()
@@ -32,8 +37,6 @@ struct SearchView: View {
     /// This tab's own navigation, so opening a result pushes within search
     /// rather than reaching into the feed tab's stack.
     @State private var path = NavigationPath()
-
-    private let cardBackgroundColor = Color(UIColor.systemBackground)
 
     private var trimmedQuery: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,7 +52,7 @@ struct SearchView: View {
     var body: some View {
         NavigationStack(path: $path) {
             searchContent
-                .searchable(text: $searchText)
+                .searchable(text: $searchText, isPresented: $isSearchPresented)
                 // Nothing searched here wants a capital: Hacker News usernames
                 // are lowercase, and titles match regardless. Left on, the
                 // automatic capital on the first letter is a wrong username
@@ -77,6 +80,9 @@ struct SearchView: View {
         // link handling and upvote/favorite gating as the feed's.
         .inAppBrowser(path: $path)
         .storyActionsEnabled()
+        // On the stack, not its root, so returning from a result doesn't
+        // reopen the field — only selecting the tab does.
+        .onAppear { isSearchPresented = true }
     }
 
     private var searchContent: some View {
@@ -88,7 +94,7 @@ struct SearchView: View {
                     activeFilterSummary
                 }
             }
-            .background(cardBackgroundColor)
+            .background(.themeBackground)
             Divider()
             results
         }
@@ -197,17 +203,18 @@ struct SearchView: View {
             case nil:
                 prompt
             case let .stories(feed):
-                StoryList(feed: feed, path: $path, emptyState: noResults)
+                StoryList(feed: feed, path: $path, emptyState: noResults, failureTitle: "Couldn't Search")
             case let .comments(feed):
-                PaginatedList(feed: feed, emptyState: noResults) { comment in
+                PaginatedList(feed: feed, emptyState: noResults, failureTitle: "Couldn't Search") { comment in
                     UserCommentRow(comment: comment, path: $path)
                 }
             case let .users(feed):
-                PaginatedList(feed: feed, emptyState: noResults) { user in
+                PaginatedList(feed: feed, emptyState: noResults, failureTitle: "Couldn't Search") { user in
                     UserResultRow(user: user, path: $path)
                 }
             }
         }
+        .themedScreenBackground()
         .scrollDismissesKeyboard(.immediately)
         // A scroll view per category, rather than one whose contents swap.
         // Sharing one means sharing its offset, so switching tabs used to land

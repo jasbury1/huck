@@ -15,12 +15,6 @@ enum FeedSettings {
     static let filtersKey = "feed.filters"
 }
 
-extension EnvironmentValues {
-    /// Whether Settings has a tab of its own right now, so the Account tab can
-    /// drop its gear rather than offer a second way to the same place.
-    @Entry var showsSettingsTab = false
-}
-
 /// Shared `@AppStorage` keys for how comments and posts are read.
 enum ReadingSettings {
     /// Whether code is drawn as code — monospaced, in a block of its own — or
@@ -34,33 +28,27 @@ enum ReadingSettings {
     static let highlightsNewUsersKey = "reading.highlightsNewUsers"
 }
 
-/// The app's preferences, presented as a sheet from the Account tab's toolbar.
-/// It brings its own `NavigationStack` rather than joining the account tab's,
-/// which sits behind the sheet; stories opened from Hidden Stories are pushed
-/// onto this one.
+/// The app's preferences, the Settings tab. It brings its own
+/// `NavigationStack`; stories opened from Hidden Stories are pushed onto it.
 struct SettingsView: View {
     @Environment(RecentlyViewedStore.self) private var recentlyViewedStore
     /// Counts the hidden stories for their row.
     @Environment(InteractionStore.self) private var interactionStore
     /// Counts the blocked users for their row.
     @Environment(BlockedUsersStore.self) private var blockedUsers
-    @Environment(\.dismiss) private var dismiss
-
-    /// Whether to offer Done. On for the sheet the Account tab presents; off
-    /// when Settings is a tab of its own, with nothing to dismiss.
-    var showsDoneButton = true
 
     /// Whether story cells show the link's domain after the title. Defaults on.
     @AppStorage(FeedSettings.displayStoryDomainKey) private var displayStoryDomain = true
-    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .automatic
+    @AppStorage(ThumbnailSize.storageKey) private var thumbnailSize: ThumbnailSize = .large
+    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .left
 
     @AppStorage(ReadingSettings.formatsCodeKey) private var formatsCode = true
     @AppStorage(ReadingSettings.formatsQuotesKey) private var formatsQuotes = true
     @AppStorage(ReadingSettings.highlightsNewUsersKey) private var highlightsNewUsers = true
 
-    /// Light/dark override. Applied at the app's root, not here — this is only
+    /// The app's theme. Applied at the app's root, not here — this is only
     /// where it's chosen.
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.default
 
     /// Shows the Debug tab. Only offered where `DebugMode.isAvailable`.
     @AppStorage(DebugMode.enabledKey) private var isDebugModeEnabled = false
@@ -88,156 +76,169 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section("Activity") {
-                    NavigationLink(value: SettingsPage.hiddenStories) {
-                        Label {
-                            Text("Hidden Stories")
-                        } icon: {
-                            SettingsIcon(systemImage: "eye.slash", color: .gray)
-                        }
-                    }
-                    .badge(interactionStore.hiddenIDs.count)
-                    NavigationLink(value: SettingsPage.blockedUsers) {
-                        Label {
-                            Text("Blocked Users")
-                        } icon: {
-                            SettingsIcon(systemImage: "person.slash", color: .red)
-                        }
-                    }
-                    .badge(blockedUsers.usernames.count)
-                    SettingsRow(
-                        title: "Clear Viewing History",
-                        systemImage: "clock.arrow.circlepath",
-                        iconColor: .orange
-                    ) {
-                        isConfirmingClearHistory = true
-                    }
-                }
-
-                Section("Appearance") {
-                    // The badge tracks the selection, so the row reads as the
-                    // current appearance at a glance.
-                    SettingsMenuPicker(
-                        title: "Theme",
-                        systemImage: appearance.systemImage,
-                        color: .indigo,
-                        selection: $appearance
-                    )
-                }
-
-                Section {
-                    Toggle(isOn: $displayStoryDomain) {
-                        Label {
-                            Text("Display Story Domain")
-                        } icon: {
-                            SettingsIcon(systemImage: "globe", color: .blue)
-                        }
-                    }
-                    SettingsMenuPicker(
-                        title: "Thumbnail Position",
-                        systemImage: thumbnailPosition.systemImage,
-                        color: .green,
-                        selection: $thumbnailPosition
-                    )
-                } header: {
-                    Text("Feed Appearance")
-                } footer: {
-                    Text("Automatic puts thumbnails on the left on wider screens, such as iPhone Duo, and on the right on other iPhones.")
-                }
-
-                Section {
-                    Toggle(isOn: $formatsCode) {
-                        Label {
-                            Text("Format Code")
-                        } icon: {
-                            SettingsIcon(systemImage: "chevron.left.forwardslash.chevron.right", color: .teal)
-                        }
-                    }
-                    Toggle(isOn: $formatsQuotes) {
-                        Label {
-                            Text("Format Quotes")
-                        } icon: {
-                            SettingsIcon(systemImage: "quote.opening", color: .purple)
-                        }
-                    }
-                    Toggle(isOn: $highlightsNewUsers) {
-                        Label {
-                            Text("Highlight New Users")
-                        } icon: {
-                            SettingsIcon(systemImage: "person.badge.clock", color: .green)
-                        }
-                    }
-                } header: {
-                    Text("Comments")
-                }
-
-                HackerNewsAccountSection()
-
-                SupportSection()
-
-                Section("Acknowledgements") {
-                    HuckAcknowledgement()
-                }
-
-                if DebugMode.isAvailable {
-                    Section {
-                        Toggle(isOn: $isDebugModeEnabled) {
+                // Every section takes the theme's row color.
+                Group {
+                    Section("Activity") {
+                        NavigationLink(value: SettingsPage.hiddenStories) {
                             Label {
-                                Text("Debug Mode")
+                                Text("Hidden Stories")
                             } icon: {
-                                SettingsIcon(systemImage: "ladybug", color: .gray)
+                                SettingsIcon(systemImage: "eye.slash", color: .gray)
+                            }
+                        }
+                        .badge(interactionStore.hiddenIDs.count)
+                        NavigationLink(value: SettingsPage.blockedUsers) {
+                            Label {
+                                Text("Blocked Users")
+                            } icon: {
+                                SettingsIcon(systemImage: "person.slash", color: .red)
+                            }
+                        }
+                        .badge(blockedUsers.usernames.count)
+                        SettingsRow(
+                            title: "Clear Viewing History",
+                            systemImage: "clock.arrow.circlepath",
+                            iconColor: .orange
+                        ) {
+                            isConfirmingClearHistory = true
+                        }
+                    }
+
+                    Section("Appearance") {
+                        // The badge tracks the selection, so the row reads as the
+                        // current theme at a glance.
+                        SettingsMenuPicker(
+                            title: "Theme",
+                            systemImage: appTheme.systemImage,
+                            color: .indigo,
+                            selection: $appTheme
+                        )
+                    }
+
+                    Section {
+                        Toggle(isOn: $displayStoryDomain) {
+                            Label {
+                                Text("Display Story Domain")
+                            } icon: {
+                                SettingsIcon(systemImage: "globe", color: .blue)
+                            }
+                        }
+                        SettingsMenuPicker(
+                            title: "Thumbnail Size",
+                            systemImage: "photo",
+                            color: .orange,
+                            selection: $thumbnailSize
+                        )
+                        // Nothing to place while thumbnails are hidden.
+                        if thumbnailSize != .hidden {
+                            SettingsMenuPicker(
+                                title: "Thumbnail Position",
+                                systemImage: thumbnailPosition.systemImage,
+                                color: .green,
+                                selection: $thumbnailPosition
+                            )
+                        }
+                    } header: {
+                        Text("Feed Appearance")
+                    }
+
+                    Section {
+                        Toggle(isOn: $formatsCode) {
+                            Label {
+                                Text("Format Code")
+                            } icon: {
+                                SettingsIcon(systemImage: "chevron.left.forwardslash.chevron.right", color: .teal)
+                            }
+                        }
+                        Toggle(isOn: $formatsQuotes) {
+                            Label {
+                                Text("Format Quotes")
+                            } icon: {
+                                SettingsIcon(systemImage: "quote.opening", color: .purple)
+                            }
+                        }
+                        Toggle(isOn: $highlightsNewUsers) {
+                            Label {
+                                Text("Highlight New Users")
+                            } icon: {
+                                SettingsIcon(systemImage: "person.badge.clock", color: .green)
                             }
                         }
                     } header: {
-                        Text("Developer")
-                    } footer: {
-                        Text("Adds a Debug tab with counts of every API request the app makes.")
+                        Text("Comments")
+                    }
+
+                    HackerNewsAccountSection()
+
+                    SupportSection()
+
+                    Section("Acknowledgements") {
+                        HuckAcknowledgement()
                     }
 
                     Section {
-                        Toggle(isOn: dryRunBinding) {
-                            Label {
-                                Text("Dry Run")
-                            } icon: {
-                                SettingsIcon(systemImage: "testtube.2", color: .gray)
+                        LabeledContent("Version", value: BuildConfiguration.version)
+                            // Selectable, so it can be pasted into a bug report.
+                            .textSelection(.enabled)
+                    }
+
+                    if DebugMode.isAvailable {
+                        Section {
+                            Toggle(isOn: $isDebugModeEnabled) {
+                                Label {
+                                    Text("Debug Mode")
+                                } icon: {
+                                    SettingsIcon(systemImage: "ladybug", color: .gray)
+                                }
                             }
+                        } header: {
+                            Text("Developer")
+                        } footer: {
+                            Text("Adds a Debug tab with counts of every API request the app makes.")
                         }
-                        // A build with posting disabled is always a dry run.
-                        .disabled(BuildConfiguration.isPostingDisabled)
-                        Toggle(isOn: $simulatesPostingFailure) {
-                            Label {
-                                Text("Simulate Failure")
-                            } icon: {
-                                SettingsIcon(systemImage: "exclamationmark.triangle", color: .gray)
+
+                        Section {
+                            Toggle(isOn: dryRunBinding) {
+                                Label {
+                                    Text("Dry Run")
+                                } icon: {
+                                    SettingsIcon(systemImage: "testtube.2", color: .gray)
+                                }
                             }
-                        }
-                        .disabled(!PostingMode.isDryRun(dryRunSetting: isPostingDryRun))
-                    } footer: {
-                        if BuildConfiguration.isPostingDisabled {
-                            Text("Posting is disabled in this build, so comments, posts, and deletions are never sent to Hacker News. Simulate Failure answers them as refused instead of accepted.")
-                        } else {
-                            Text("Dry Run keeps comments, posts, and deletions from being sent to Hacker News; the app carries on as if they were accepted. Simulate Failure answers them as refused instead.")
+                            // A build with posting disabled is always a dry run.
+                            .disabled(BuildConfiguration.isPostingDisabled)
+                            Toggle(isOn: $simulatesPostingFailure) {
+                                Label {
+                                    Text("Simulate Failure")
+                                } icon: {
+                                    SettingsIcon(systemImage: "exclamationmark.triangle", color: .gray)
+                                }
+                            }
+                            .disabled(!PostingMode.isDryRun(dryRunSetting: isPostingDryRun))
+                        } footer: {
+                            if BuildConfiguration.isPostingDisabled {
+                                Text("""
+                                Posting is disabled in this build, so comments, posts, and deletions are never sent \
+                                to Hacker News. Simulate Failure answers them as refused instead of accepted.
+                                """)
+                            } else {
+                                Text("""
+                                Dry Run keeps comments, posts, and deletions from being sent to Hacker News; the app \
+                                carries on as if they were accepted. Simulate Failure answers them as refused instead.
+                                """)
+                            }
                         }
                     }
                 }
+                .themedRowBackground()
             }
-            // Toggles and the picker are content, so they keep the app's orange;
-            // the toolbar and the alert below follow the primary chrome tint.
-            .tint(.orange)
+            .themedScreenBackground(grouped: true)
+            // Toggles and the picker are content, so they take the theme's
+            // accent — its switch color, for the switches; the toolbar and
+            // the alert below follow the primary chrome tint.
+            .themeTint()
+            .themedSwitches()
             .navigationTitle("Settings")
-            // Also applied here, not just at the app's root. A sheet takes the
-            // window's appearance when it's presented but doesn't restyle when
-            // that changes underneath it — and this sheet is the one place the
-            // setting can be changed, so without this the picker would appear
-            // to do nothing until it was dismissed.
-            .preferredColorScheme(appearance.colorScheme)
-            .toolbar {
-                if showsDoneButton {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-            }
             .alert("Clear Viewing History?", isPresented: $isConfirmingClearHistory) {
                 Button("Clear", role: .destructive) {
                     recentlyViewedStore.clearHistory()
@@ -319,11 +320,11 @@ private struct SupportSection: View {
     var body: some View {
         Section {
             SettingsRow(
-                title: "Help & Feedback",
-                systemImage: "questionmark.bubble",
+                title: "Report a Problem",
+                systemImage: "ant",
                 iconColor: .blue
             ) {
-                openInAppBrowser(SupportLinks.gitHub)
+                openInAppBrowser(SupportLinks.reportProblem)
             }
             SettingsRow(
                 title: "Privacy Policy",
@@ -350,7 +351,7 @@ private struct SupportSection: View {
             Text("Support")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Huck is open source. Report a problem or ask a question on GitHub.")
+                Text("Huck is open source. Problems are reported as issues on GitHub; include the version below.")
                 Text("Huck is an independent app, not affiliated with Y Combinator or Hacker News in any way.")
             }
         }
@@ -430,8 +431,8 @@ private struct HuckPortrait: View {
 
 /// Where Settings' Support rows lead. Fixed, always-valid URLs.
 private enum SupportLinks {
-    /// Huck's repository, where issues and questions are filed.
-    static let gitHub = URL(string: "https://github.com/jasbury1/huck")!
+    /// A new issue on Huck's repository, which offers the bug report form.
+    static let reportProblem = URL(string: "https://github.com/jasbury1/huck/issues/new/choose")!
     /// Huck's privacy policy, `PRIVACY.md` at the repository's root, as GitHub
     /// renders it on the main branch.
     static let privacyPolicy = URL(string: "https://github.com/jasbury1/huck/blob/main/PRIVACY.md")!
@@ -448,7 +449,7 @@ private enum SupportLinks {
 /// A single tappable settings row styled like the iOS Settings app: a colored
 /// SF Symbol inside a small rounded-rectangle badge, followed by a title.
 private struct SettingsRow: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let iconColor: Color
     let action: () -> Void
@@ -474,8 +475,9 @@ private protocol SettingsMenuOption: Hashable, Identifiable, CaseIterable
     var systemImage: String { get }
 }
 
-extension AppAppearance: @MainActor SettingsMenuOption {}
+extension AppTheme: @MainActor SettingsMenuOption {}
 extension ThumbnailPosition: @MainActor SettingsMenuOption {}
+extension ThumbnailSize: @MainActor SettingsMenuOption {}
 
 /// A settings row that picks one of several options from a menu. The row shows
 /// just the chosen option's title; each option's icon appears only in the menu.

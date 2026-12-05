@@ -31,10 +31,26 @@ struct FormattingButtons: View {
 
     private func buttons(showsTitles: Bool) -> some View {
         HStack(spacing: 20) {
-            FormatButton(title: "Code", systemImage: "chevron.left.forwardslash.chevron.right", format: .code, showsTitle: showsTitles, text: $text, selection: $selection)
-            FormatButton(title: "Italic", systemImage: "italic", format: .italic, showsTitle: showsTitles, text: $text, selection: $selection)
-            FormatButton(title: "Quote", systemImage: "text.quote", format: .quote, showsTitle: showsTitles, text: $text, selection: $selection)
+            button("Code", systemImage: "chevron.left.forwardslash.chevron.right", format: .code, showsTitle: showsTitles)
+            button("Italic", systemImage: "italic", format: .italic, showsTitle: showsTitles)
+            button("Quote", systemImage: "text.quote", format: .quote, showsTitle: showsTitles)
         }
+    }
+
+    private func button(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        format: CommentFormat,
+        showsTitle: Bool
+    ) -> some View {
+        FormatButton(
+            title: title,
+            systemImage: systemImage,
+            format: format,
+            showsTitle: showsTitle,
+            text: $text,
+            selection: $selection
+        )
     }
 }
 

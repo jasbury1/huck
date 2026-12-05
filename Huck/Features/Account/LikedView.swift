@@ -28,7 +28,7 @@ struct LikedView: View {
 
     var body: some View {
         Group {
-            if let liked {
+            if let liked, let likedComments {
                 TabableContentView(
                     title: "Your likes",
                     postsFeed: liked,

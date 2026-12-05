@@ -7,7 +7,9 @@
 
 import SwiftUI
 
-nonisolated enum FeedKind {
+/// One of Hacker News' front-page rankings. `Codable` so a feed left open can be
+/// restored; the case names are stored, so don't rename them.
+nonisolated enum FeedKind: String, Codable {
     case topStories
     case bestStories
     case newStories
@@ -18,17 +20,17 @@ nonisolated enum FeedKind {
     func displayName() -> String {
         switch self {
         case .topStories:
-            "Top Stories"
+            String(localized: "Top Stories")
         case .bestStories:
-            "Best Stories"
+            String(localized: "Best Stories")
         case .newStories:
-            "New Stories"
+            String(localized: "New Stories")
         case .askStories:
-            "Ask Hacker News"
+            String(localized: "Ask Hacker News")
         case .showStories:
-            "Show Hacker News"
+            String(localized: "Show Hacker News")
         case .jobStories:
-            "Job Listings"
+            String(localized: "Job Listings")
         }
     }
 
@@ -36,17 +38,17 @@ nonisolated enum FeedKind {
     var searchName: String {
         switch self {
         case .topStories:
-            "Top Stories"
+            String(localized: "Top Stories")
         case .bestStories:
-            "Best Stories"
+            String(localized: "Best Stories")
         case .newStories:
-            "New Stories"
+            String(localized: "New Stories")
         case .askStories:
-            "Ask HN"
+            String(localized: "Ask HN")
         case .showStories:
-            "Show HN"
+            String(localized: "Show HN")
         case .jobStories:
-            "Jobs"
+            String(localized: "Jobs")
         }
     }
 }
@@ -85,7 +87,7 @@ nonisolated struct StoryDetails: Sendable {
     let timestamp: Date
     /// The linked page; `nil` for a text post.
     let url: URL?
-    /// A text post's body, as Markdown; empty for a link.
+    /// The post's body, as Markdown; empty when there's none, as for most links.
     let text: String
     /// A poll's options, in display order; empty for anything else.
     let pollOptionIDs: [Int]
@@ -104,6 +106,8 @@ class StoryModel: Equatable, Identifiable {
     private(set) var url: URL?
     private(set) var commentCount: Int
     private(set) var thumbnailStatus: ThumbnailType
+    /// The post's body — a text post's, or a link's posted with text — or
+    /// `nil` when there's none, as for most links.
     private(set) var text: String?
     /// A poll's option ids, in order; empty for anything else. A poll is
     /// otherwise a text post — its question is the title and its body the text.
@@ -111,11 +115,28 @@ class StoryModel: Equatable, Identifiable {
 
     var isPoll: Bool { !pollOptionIDs.isEmpty }
 
-    /// Whether `fetchData()` has fully populated this model (story + thumbnail).
-    /// A `StoryModel` instance is retained by its `StoryFeed` across cell
+    /// Whether `fetchData()` has populated this model's details. A
+    /// `StoryModel` instance is retained by its `StoryFeed` across cell
     /// recycling, so this guard keeps a row that scrolls back into view from
     /// re-fetching and, crucially, from briefly rendering as an empty placeholder.
+    /// The thumbnail is tracked by `thumbnailStatus` leaving `.loading`.
     private var isLoaded = false
+
+    /// Why the story couldn't be loaded, if the last attempt failed; cleared by
+    /// one that succeeds. `APIError.notFound` means there's nothing to load:
+    /// the story was deleted or killed (see `isUnavailable`).
+    private(set) var loadError: (any Error)?
+
+    /// Whether the story's details have arrived, so there's something to show.
+    var hasContent: Bool {
+        storyType != .unknown
+    }
+
+    /// Whether the story is gone for good — deleted or killed — rather than
+    /// not loaded yet or failed for a reason a retry might fix.
+    var isUnavailable: Bool {
+        (loadError as? APIError) == .notFound
+    }
 
     init(id: Int) {
         self.id = id
@@ -130,23 +151,48 @@ class StoryModel: Equatable, Identifiable {
         text = nil
     }
 
-    func fetchData(using api: any HackerNewsService) async {
-        // Already populated (e.g. a recycled row) — nothing to do, and the
-        // existing values stay on screen with no placeholder flash.
-        guard !isLoaded, let story = await api.getStory(id: id) else { return }
+    /// Loads the story's details, then its thumbnail unless `loadsThumbnail`
+    /// is off — as it is while the reader has thumbnails hidden, so their
+    /// images aren't fetched for nothing. A later call that asks for the
+    /// thumbnail picks it up.
+    func fetchData(using api: any HackerNewsService, loadsThumbnail: Bool = true) async {
+        // Already populated (e.g. a recycled row) — the existing values stay
+        // on screen with no placeholder flash.
+        if !isLoaded {
+            guard await fetchDetails(using: api) else { return }
+            isLoaded = true
+        }
+        if loadsThumbnail, case .loading = thumbnailStatus {
+            await fetchThumbnail(using: api)
+        }
+    }
+
+    /// Reads the story's details into the model; `false` if they couldn't be.
+    private func fetchDetails(using api: any HackerNewsService) async -> Bool {
+        let story: StoryDetails
+        do {
+            story = try await api.getStory(id: id)
+        } catch {
+            // A cancelled load (a row scrolled away) isn't a failure; the next
+            // appearance simply tries again.
+            if !error.isCancellation { loadError = error }
+            return false
+        }
+        // Only when there was one: writing an observed property, even with
+        // the same value, redraws every view that reads it.
+        if loadError != nil { loadError = nil }
 
         storyType = story.url == nil ? .text : .link
         url = story.url
-        text = story.text
+        // No body comes through as an empty string.
+        text = story.text.isEmpty ? nil : story.text
         title = story.title
         by = story.by
         timestamp = story.timestamp
         score = story.score
         pollOptionIDs = story.pollOptionIDs
         commentCount = story.commentCount
-
-        await fetchThumbnail(using: api)
-        isLoaded = true
+        return true
     }
 
     /// Re-reads the story for pull-to-refresh, picking up a new score and
@@ -158,8 +204,12 @@ class StoryModel: Equatable, Identifiable {
         isLoaded = false
         await fetchData(using: api)
         // A failed fetch returns before marking the story loaded, but the
-        // values from before are still there and still good.
-        if wasLoaded { isLoaded = true }
+        // values from before are still there and still good, so the story
+        // isn't reported as failed either.
+        if wasLoaded {
+            isLoaded = true
+            loadError = nil
+        }
     }
 
     /// Resolves the cell's thumbnail from the shared cache. Text posts and
@@ -201,7 +251,11 @@ class StoryModel: Equatable, Identifiable {
         url
     }
 
+    /// Two models are equal when they're the same story. Compared by id alone,
+    /// which never changes: comparing an observed property such as the title
+    /// would make whatever compares stories — a list diffing its rows — depend
+    /// on that property, and redraw as each story's details arrived.
     static func == (lhs: StoryModel, rhs: StoryModel) -> Bool {
-        lhs.title == rhs.title && lhs.id == rhs.id
+        lhs.id == rhs.id
     }
 }

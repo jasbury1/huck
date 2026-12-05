@@ -1,8 +1,8 @@
 # Huck Privacy Policy
 
-_Effective November 27, 2026_
+_Effective November 29, 2026_
 
-Huck is an independent Hacker News reader for iPhone and iPad. It isn't
+Huck is an independent Hacker News reader for iPhone. It isn't
 affiliated with Y Combinator or Hacker News.
 
 **The short version:** Huck doesn't collect, store, or sell any of your data.

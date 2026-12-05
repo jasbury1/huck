@@ -70,6 +70,7 @@ struct UserCommentRow: View {
                 } else {
                     CommentUpvoteButton(id: comment.id)
                 }
+                CommentFavoriteButton(id: comment.id)
                 optionsMenu
             }
         }
@@ -175,7 +176,10 @@ struct UserCommentRow: View {
                 comment: UserComment(
                     id: 1,
                     author: "patio11",
-                    text: "The thing nobody tells you about pricing is that it's a proxy for who you think your customer is. *Every* number you put on a page is a sentence about who you expect to read it.",
+                    text: """
+                    The thing nobody tells you about pricing is that it's a proxy for who you think your customer is. \
+                    *Every* number you put on a page is a sentence about who you expect to read it.
+                    """,
                     storyTitle: "Ask HN: How do you price a B2B product?",
                     storyId: 2,
                     timestamp: .now.addingTimeInterval(-3600)

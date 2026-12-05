@@ -113,13 +113,14 @@ struct AlgoliaAPIService {
     static let defaultHitsPerPage = 30
 
     /// An item with its whole comment tree.
-    func getItemById(id: Int) async -> AlgoliaItemData? {
-        await transport.json(fromURL: "\(Self.baseUri)/items/\(id)")
+    func getItemById(id: Int) async throws -> AlgoliaItemData {
+        try await transport.decoded(fromURL: "\(Self.baseUri)/items/\(id)")
     }
 
-    func getUserData(_ username: String) async -> AlgoliaUserData? {
+    /// A user's profile. Throws `APIError.notFound` for a name with no account.
+    func getUserData(_ username: String) async throws -> AlgoliaUserData {
         let encoded = username.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? username
-        return await transport.json(fromURL: "\(Self.baseUri)/users/\(encoded)")
+        return try await transport.decoded(fromURL: "\(Self.baseUri)/users/\(encoded)")
     }
 
     // MARK: - Search
@@ -136,14 +137,16 @@ struct AlgoliaAPIService {
         tags: [String] = [],
         numericFilters: [String] = [],
         page: Int = 0,
-        hitsPerPage: Int = defaultHitsPerPage
-    ) async -> (ids: [Int], hasMore: Bool) {
+        hitsPerPage: Int = defaultHitsPerPage,
+        newestFirst: Bool = false
+    ) async throws -> (ids: [Int], hasMore: Bool) {
         guard let url = Self.searchURL(
             query: query, tags: tags, numericFilters: numericFilters,
-            page: page, hitsPerPage: hitsPerPage
-        ), let response: AlgoliaSearchResponse = await transport.json(fromURL: url) else {
-            return ([], false)
+            page: page, hitsPerPage: hitsPerPage, newestFirst: newestFirst
+        ) else {
+            throw APIError.unexpectedResponse
         }
+        let response: AlgoliaSearchResponse = try await transport.decoded(fromURL: url)
         return Self.storyIds(in: response, page: page)
     }
 
@@ -164,8 +167,8 @@ struct AlgoliaAPIService {
         since: Date,
         minPoints: Int,
         hitsPerPage: Int
-    ) async -> [AlgoliaLinkStoryData] {
-        guard var components = URLComponents(string: "\(Self.baseUri)/search") else { return [] }
+    ) async throws -> [AlgoliaLinkStoryData] {
+        guard var components = URLComponents(string: "\(Self.baseUri)/search") else { throw APIError.unexpectedResponse }
         let numericFilters = [
             "created_at_i>\(Int(since.timeIntervalSince1970))",
             "points>=\(minPoints)",
@@ -177,12 +180,12 @@ struct AlgoliaAPIService {
             URLQueryItem(name: "numericFilters", value: numericFilters.joined(separator: ",")),
             URLQueryItem(name: "hitsPerPage", value: String(hitsPerPage)),
         ]
-        guard let url = components.url?.absoluteString else { return [] }
+        guard let url = components.url?.absoluteString else { throw APIError.unexpectedResponse }
         Logger.algoliaSearch.info(
             "Link search request: domain=\(domain, privacy: .public) minPoints=\(minPoints, privacy: .public) hitsPerPage=\(hitsPerPage, privacy: .public)"
         )
-        let response: AlgoliaLinkSearchResponse? = await transport.json(fromURL: url)
-        return response?.hits ?? []
+        let response: AlgoliaLinkSearchResponse = try await transport.decoded(fromURL: url)
+        return response.hits
     }
 
     /// Searches the comment index, returning comments ready to display.
@@ -191,14 +194,16 @@ struct AlgoliaAPIService {
         tags: [String] = [],
         numericFilters: [String] = [],
         page: Int = 0,
-        hitsPerPage: Int = defaultHitsPerPage
-    ) async -> (comments: [UserComment], hasMore: Bool) {
+        hitsPerPage: Int = defaultHitsPerPage,
+        newestFirst: Bool = false
+    ) async throws -> (comments: [UserComment], hasMore: Bool) {
         guard let url = Self.searchURL(
             query: query, tags: tags, numericFilters: numericFilters,
-            page: page, hitsPerPage: hitsPerPage
-        ), let response: AlgoliaCommentSearchResponse = await transport.json(fromURL: url) else {
-            return ([], false)
+            page: page, hitsPerPage: hitsPerPage, newestFirst: newestFirst
+        ) else {
+            throw APIError.unexpectedResponse
         }
+        let response: AlgoliaCommentSearchResponse = try await transport.decoded(fromURL: url)
         return Self.comments(in: response, page: page)
     }
 
@@ -219,18 +224,21 @@ struct AlgoliaAPIService {
         return (comments, page + 1 < response.nbPages)
     }
 
-    /// Builds a `/search` URL. `URLComponents` handles the percent-encoding,
-    /// with one correction: it leaves `+` alone, which the server would read as
-    /// a space — and "C++" is an entirely ordinary thing to search Hacker News
-    /// for.
+    /// Builds a search URL: `/search`, ranked by relevance and points, or
+    /// with `newestFirst`, `/search_by_date`. `URLComponents` handles the
+    /// percent-encoding, with one correction: it leaves `+` alone, which the
+    /// server would read as a space — and "C++" is an entirely ordinary thing
+    /// to search Hacker News for.
     static func searchURL(
         query: String,
         tags: [String],
         numericFilters: [String],
         page: Int,
-        hitsPerPage: Int
+        hitsPerPage: Int,
+        newestFirst: Bool = false
     ) -> String? {
-        guard var components = URLComponents(string: "\(baseUri)/search") else { return nil }
+        let endpoint = newestFirst ? "search_by_date" : "search"
+        guard var components = URLComponents(string: "\(baseUri)/\(endpoint)") else { return nil }
         var items = [
             URLQueryItem(name: "query", value: query),
             URLQueryItem(name: "page", value: String(page)),
@@ -256,13 +264,15 @@ struct AlgoliaAPIService {
 
     // MARK: - User feeds
 
-    /// Stories submitted by a user — the same search endpoint, narrowed to one
-    /// author with no query text.
-    func getUserStoryIds(username: String, page: Int = 0) async -> (ids: [Int], hasMore: Bool) {
-        await searchStoryIds(tags: ["story", "author_\(username)"], page: page, hitsPerPage: 20)
+    /// Stories submitted by a user, newest first — the same search, narrowed
+    /// to one author with no query text. Newest first matters: ranked by
+    /// relevance, a prolific user's recent posts sit pages deep.
+    func getUserStoryIds(username: String, page: Int = 0) async throws -> (ids: [Int], hasMore: Bool) {
+        try await searchStoryIds(tags: ["story", "author_\(username)"], page: page, hitsPerPage: 20, newestFirst: true)
     }
 
-    func getUserComments(username: String, page: Int = 0) async -> (comments: [UserComment], hasMore: Bool) {
-        await searchComments(tags: ["comment", "author_\(username)"], page: page, hitsPerPage: 20)
+    /// Comments written by a user, newest first, as `getUserStoryIds`.
+    func getUserComments(username: String, page: Int = 0) async throws -> (comments: [UserComment], hasMore: Bool) {
+        try await searchComments(tags: ["comment", "author_\(username)"], page: page, hitsPerPage: 20, newestFirst: true)
     }
 }

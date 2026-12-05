@@ -30,6 +30,13 @@ struct FavoriteAction {
     func callAsFunction(_ story: StoryModel) { handler(story) }
 }
 
+/// Requests a favorite toggle for a comment. The favorites counterpart to
+/// `UpvoteCommentAction`, taking an id for the same reason.
+struct FavoriteCommentAction {
+    let handler: (Int) -> Void
+    func callAsFunction(id: Int) { handler(id) }
+}
+
 /// Presents the collection picker for a story. Collections belong to the
 /// device, not an HN account, so there's no login gate. The sheet is owned by
 /// `storyActionsEnabled()`
@@ -66,6 +73,7 @@ extension EnvironmentValues {
     @Entry var upvote = UpvoteAction { _ in }
     @Entry var upvoteComment = UpvoteCommentAction { _ in }
     @Entry var favorite = FavoriteAction { _ in }
+    @Entry var favoriteComment = FavoriteCommentAction { _ in }
     @Entry var addToCollection = AddToCollectionAction { _ in }
     @Entry var composeNewPost = ComposeNewPostAction { _ in }
     @Entry var requireLogin = RequireLoginAction { $0() }
@@ -82,6 +90,8 @@ private struct StoryActionsModifier: ViewModifier {
     /// The story whose collection picker is showing, if any.
     @State private var collectionStory: StoryModel?
     @State private var isComposingPost = false
+    /// A vote or favorite Hacker News didn't accept, for the alert that says so.
+    @State private var failure: ActionFailure?
     /// Where the post being composed opens once published, from whoever asked
     /// for it.
     @State private var openPost: (Int) -> Void = { _ in }
@@ -89,13 +99,24 @@ private struct StoryActionsModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.upvote, UpvoteAction { story in
-                perform { await store.toggleUpvote(story) }
+                let title: LocalizedStringResource = store.interaction(for: story.id).isUpvoted
+                    ? "Couldn't Remove Upvote" : "Couldn't Upvote"
+                perform(failureTitle: title) { try await store.toggleUpvote(story) }
             })
             .environment(\.upvoteComment, UpvoteCommentAction { id in
-                perform { await store.toggleCommentUpvote(id: id) }
+                let title: LocalizedStringResource = store.isCommentUpvoted(id)
+                    ? "Couldn't Remove Upvote" : "Couldn't Upvote"
+                perform(failureTitle: title) { try await store.toggleCommentUpvote(id: id) }
             })
             .environment(\.favorite, FavoriteAction { story in
-                perform { await store.toggleFavorite(story) }
+                let title: LocalizedStringResource = store.interaction(for: story.id).isFavorited
+                    ? "Couldn't Unfavorite" : "Couldn't Favorite"
+                perform(failureTitle: title) { try await store.toggleFavorite(story) }
+            })
+            .environment(\.favoriteComment, FavoriteCommentAction { id in
+                let title: LocalizedStringResource = store.isCommentFavorited(id)
+                    ? "Couldn't Unfavorite" : "Couldn't Favorite"
+                perform(failureTitle: title) { try await store.toggleCommentFavorite(id: id) }
             })
             .environment(\.addToCollection, AddToCollectionAction { story in
                 collectionStory = story
@@ -116,6 +137,18 @@ private struct StoryActionsModifier: ViewModifier {
             .fullScreenCover(isPresented: $isComposingPost) {
                 SubmissionView(onPosted: openPost)
             }
+            .alert(failure?.title ?? "", item: $failure) { failure in
+                // A lapsed session is the one failure with a fix right here.
+                if (failure.error as? APIError) == .notLoggedIn {
+                    Button("Sign In") { isPresentingLogin = true }
+                    Button("Cancel", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
+                }
+            } message: { failure in
+                Text(failure.error.readerMessage)
+            }
+            .sensoryFeedback(.error, trigger: failure?.id) { _, new in new != nil }
             // Signing in is what the sheet was for, so dismiss it once it has.
             // The per-user reload is not this modifier's job — it happens once,
             // at the root, for every way the account can change.
@@ -134,17 +167,41 @@ private struct StoryActionsModifier: ViewModifier {
     }
 
     /// Runs a store action when signed in, or routes to login when signed out.
-    private func perform(_ action: @escaping () async -> Void) {
-        if session.isSignedIn {
-            Task { await action() }
-        } else {
+    /// The store has already rolled the change back if it fails; this tells
+    /// the reader, under `failureTitle`.
+    private func perform(
+        failureTitle: LocalizedStringResource,
+        _ action: @escaping () async throws -> Void
+    ) {
+        guard session.isSignedIn else {
             isPresentingLogin = true
+            return
+        }
+        Task {
+            do {
+                try await action()
+            } catch {
+                guard !error.isCancellation else { return }
+                // A session that lapsed underneath the app: re-read it, so the
+                // app stops showing the reader as signed in.
+                if (error as? APIError) == .notLoggedIn { session.refresh() }
+                failure = ActionFailure(title: failureTitle, error: error)
+            }
         }
     }
 }
 
+/// An action Hacker News didn't accept: what it was, and why.
+private struct ActionFailure: Identifiable {
+    let id = UUID()
+    /// What failed, as the alert's title: "Couldn't Upvote".
+    let title: LocalizedStringResource
+    let error: any Error
+}
+
 extension View {
-    /// Enables `@Environment(\.upvote)`, `@Environment(\.favorite)`,
+    /// Enables `@Environment(\.upvote)`, `@Environment(\.favorite)`, their
+    /// comment counterparts,
     /// `@Environment(\.addToCollection)`, `@Environment(\.composeNewPost)`,
     /// `@Environment(\.requireLogin)`, `@Environment(\.flag)`,
     /// `@Environment(\.blockUser)`, `@Environment(\.selectText)`, and (in

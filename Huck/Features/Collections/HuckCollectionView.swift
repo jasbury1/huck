@@ -23,16 +23,27 @@ struct HuckCollectionView: View {
         Group {
             if let feed {
                 List {
-                    ForEach(feed.stories) { story in
-                        StoryCellView(model: story, path: $path)
-                            .onAppear {
-                                Task { await feed.prefetchAhead(after: story.id, using: api) }
-                            }
+                    // Rows leave the theme's background showing through.
+                    Group {
+                        ForEach(feed.stories) { story in
+                            StoryCellView(model: story, path: $path)
+                                .onAppear {
+                                    Task { await feed.prefetchAhead(after: story.id, using: api) }
+                                }
+                        }
                     }
+                    .themedRowBackground(grouped: false)
                 }
                 .listStyle(.plain)
+                .themedScreenBackground()
                 .overlay {
-                    if feed.stories.isEmpty, !feed.hasMore {
+                    if let error = feed.firstPageError {
+                        LoadFailureView(title: "Couldn't Load Collection", error: error) {
+                            await feed.reload(using: api)
+                        }
+                    } else if feed.isLoadingFirstPage {
+                        ProgressView()
+                    } else if feed.isEmpty {
                         EmptyFeedView(
                             title: "Nothing Here Yet",
                             systemImage: "sparkles",
@@ -48,7 +59,7 @@ struct HuckCollectionView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             let feed = feed ?? StoryFeed { api, page in
-                await page == 0 ? (collection.storyIDs(using: api), false) : ([], false)
+                try await page == 0 ? (collection.storyIDs(using: api), false) : ([], false)
             }
             self.feed = feed
             await feed.reload(using: api)

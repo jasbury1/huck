@@ -5,7 +5,7 @@
 <h1 align="center">Huck</h1>
 
 <p align="center">
-  A fast, native Hacker News client for iPhone and iPad.
+  A fast, native Hacker News client for iPhone.
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@ It's named after my family's dog.
 - **Search.** Look up stories, comments, polls, Ask HN, Show HN, and users, and filter by author, date, or comment count.
 - **Collections.** Save stories into your own collections, synced across your devices with iCloud. There's also a built-in *Trending repos* collection of the GitHub projects HN is talking about right now.
 - **Your feed, your rules.** Hide stories you've read, hide individual stories, or block users entirely.
-- **Made for iPhone and iPad.** Split view on iPad, light and dark mode, and an in-app browser for links.
+- **Made for iPhone.** Split view on iPhone Duo, light and dark mode, and an in-app browser for links.
 - **Private.** No ads, analytics, or tracking. See the [privacy policy](PRIVACY.md).
 
 ## Download
@@ -52,10 +52,9 @@ Huck isn't on the App Store yet. A public TestFlight beta is on the way, and thi
 
 ## Contributing
 
-Bug reports, feature ideas, and pull requests are all welcome.
+Found a bug? [Open an issue](https://github.com/jasbury1/huck/issues/new/choose) with your iPhone model, your iOS version, and the steps to reproduce it.
 
-- **Found a bug or have an idea?** [Open an issue](https://github.com/jasbury1/huck/issues). For bugs, include your device, your iOS version, and the steps to reproduce.
-- **Want to write code?** Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up. For anything bigger than a small fix, open an issue first so we can agree on the approach before you put time into it.
+Huck doesn't accept pull requests. [CONTRIBUTING.md](CONTRIBUTING.md) explains why, and how to build and modify it yourself.
 
 ## Building
 
@@ -72,6 +71,8 @@ Then run the **Huck** scheme. [CONTRIBUTING.md](CONTRIBUTING.md) covers configur
 
 ## License
 
-Huck is free software, released under the [GNU General Public License v3.0](LICENSE).
+Copyright © 2026 James Asbury.
+
+Huck is free software, released under the [GNU General Public License v3.0](LICENSE). The App Store build is published by its copyright holder.
 
 Huck is an independent project and isn't affiliated with Y Combinator or Hacker News.

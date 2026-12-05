@@ -21,14 +21,17 @@ final class CollectionsStore {
     /// property, so reads in a view body refresh when it mutates.
     private(set) var collections: [StoryCollection] = []
 
-    /// Ids of the collections this device has seen in iCloud; see
-    /// `PersistedCollections.syncedIDs`.
-    private var syncedIDs: Set<UUID> = []
-
     init() {
         let stored = CollectionsPersistence.load()
         collections = stored.collections.sorted { $0.createdAt < $1.createdAt }
-        syncedIDs = stored.syncedIDs
+        syncWithCloud()
+    }
+
+    /// Asks iCloud to exchange changes soon and merges what the store already
+    /// holds. Run at launch and on returning to the foreground — the backstop
+    /// for a change notification missed while suspended. Cheap: a no-op merge
+    /// reads a few kilobytes from memory and publishes nothing.
+    func syncWithCloud() {
         CollectionsCloudSync.synchronize()
         reconcileWithCloud()
     }
@@ -37,14 +40,10 @@ final class CollectionsStore {
     /// long as the calling task runs. Start it once, at the app's root.
     func observeCloudChanges() async {
         guard CollectionsCloudSync.isEnabled else { return }
-        for await change in CollectionsCloudSync.changes() {
-            if change == .accountChanged {
-                // A different iCloud account's collections replaced the old
-                // ones, so nothing this device synced before applies. Forget it,
-                // so local collections are merged into the new account rather
-                // than mistaken for deletions.
-                syncedIDs = []
-            }
+        // On an iCloud account switch the store now holds the new account's
+        // collections; merging uploads this device's into it, as it would on
+        // first sign-in.
+        for await _ in CollectionsCloudSync.changes() {
             reconcileWithCloud()
         }
     }
@@ -65,7 +64,7 @@ final class CollectionsStore {
 
         let collection = StoryCollection(name: trimmed)
         collections.append(collection)
-        upload(collection)
+        CollectionsCloudSync.save(collection)
         persist()
         return collection
     }
@@ -97,7 +96,6 @@ final class CollectionsStore {
     func deleteCollection(_ collectionID: StoryCollection.ID) {
         collections.removeAll { $0.id == collectionID }
         CollectionsCloudSync.remove(collectionID)
-        syncedIDs.remove(collectionID)
         persist()
     }
 
@@ -106,70 +104,31 @@ final class CollectionsStore {
     /// Stamps a just-edited collection, uploads it, and persists.
     private func didModify(at index: Int) {
         collections[index].modifiedAt = .now
-        upload(collections[index])
+        CollectionsCloudSync.save(collections[index])
         persist()
     }
 
-    /// Sends a collection to iCloud and, if iCloud is really syncing, records it
-    /// as synced so its later absence there reads as a deletion.
-    private func upload(_ collection: StoryCollection) {
-        CollectionsCloudSync.save(collection)
-        if CollectionsCloudSync.isAvailable {
-            syncedIDs.insert(collection.id)
-        }
-    }
-
-    /// Merges iCloud's collections with the local ones:
-    /// - in both: the more recently modified version wins on both sides;
-    /// - only in iCloud: new from another device, so it's added here;
-    /// - only here, and synced before: deleted on another device, so it goes;
-    /// - only here, never synced: new on this device, so it's uploaded.
-    ///
-    /// Run at launch and on every change from iCloud. Signed out of iCloud, the
-    /// store is just a local echo, so nothing is treated as a remote deletion.
+    /// Merges iCloud's collections with the local ones (see
+    /// `CollectionsMerge` for the rules), uploads what iCloud is missing, and
+    /// persists. Run by `syncWithCloud()` and on every change from iCloud.
     private func reconcileWithCloud() {
-        let isAvailable = CollectionsCloudSync.isAvailable
-        var remote = Dictionary(
-            CollectionsCloudSync.collections().map { ($0.id, $0) },
-            uniquingKeysWith: { $0.modifiedAt >= $1.modifiedAt ? $0 : $1 }
-        )
+        let merge = CollectionsMerge(local: collections, cloud: CollectionsCloudSync.snapshot())
 
-        var merged: [StoryCollection] = []
-        for local in collections {
-            if let cloud = remote.removeValue(forKey: local.id) {
-                if cloud.modifiedAt > local.modifiedAt {
-                    merged.append(cloud)
-                } else {
-                    if local.modifiedAt > cloud.modifiedAt { CollectionsCloudSync.save(local) }
-                    merged.append(local)
-                }
-            } else if isAvailable, syncedIDs.contains(local.id) {
-                // The only path that deletes a collection on iCloud's word.
-                Logger.cloudSync.notice("Removing collection \(local.id, privacy: .public): deleted on another device")
-                continue
-            } else {
-                CollectionsCloudSync.save(local)
-                merged.append(local)
-            }
+        for removed in collections where !merge.collections.contains(where: { $0.id == removed.id }) {
+            Logger.cloudSync.notice("Removing collection \(removed.id, privacy: .public): deleted on another device")
         }
-        if !remote.isEmpty {
-            Logger.cloudSync.info("Adding \(remote.count, privacy: .public) collection(s) from iCloud")
-        }
-        merged.append(contentsOf: remote.values)
-        merged.sort { $0.createdAt < $1.createdAt }
+        merge.uploads.forEach(CollectionsCloudSync.save)
+        CollectionsCloudSync.removeTombstones(merge.expiredTombstones)
 
-        if isAvailable {
-            syncedIDs = Set(merged.map(\.id))
-        }
         // Only publish a real change, so views observing `collections` (and
         // the feeds reloading off them) don't churn on no-op syncs.
-        if merged != collections {
-            collections = merged
+        if merge.collections != collections {
+            collections = merge.collections
+            persist()
         }
-        persist()
     }
 
     private func persist() {
-        CollectionsPersistence.save(PersistedCollections(collections: collections, syncedIDs: syncedIDs))
+        CollectionsPersistence.save(PersistedCollections(collections: collections))
     }
 }

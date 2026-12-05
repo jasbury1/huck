@@ -66,7 +66,7 @@ final class FixtureRecording: XCTestCase {
             app.flickUp()
             app.pause(1.5)
         }
-        app.buttons["Comments"].tap()
+        app.pillTab("Comments").tap()
         app.pause(3)
         for _ in 0..<6 {
             app.flickUp()

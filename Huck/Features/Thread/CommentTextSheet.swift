@@ -85,10 +85,11 @@ private struct CommentTextSheet: View {
                 FormattedTextView(text: comment.text)
                     .textSelection(.enabled)
                     // Links take the tint, which is primary outside content.
-                    .tint(.orange)
+                    .themeTint()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
+            .themedScreenBackground()
             .navigationTitle(comment.author)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

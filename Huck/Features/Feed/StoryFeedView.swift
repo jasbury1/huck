@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 
 struct StoryFeedView: View {
     @Environment(\.hackerNews) private var api
-    @State var feedKind: FeedKind
+    @State private var feedKind: FeedKind
     @State private var feed: StoryFeed
 
     /// Whether the first page has been loaded. Guards the load `.task`, which
@@ -23,11 +23,9 @@ struct StoryFeedView: View {
     /// Backing text for the search field revealed by pulling the feed down.
     @State private var searchText = ""
 
-    /// Upvote and favorite actions (each handles the login gate and the toggle).
-    @Environment(\.upvote) private var upvote
-    @Environment(\.favorite) private var favorite
     @Environment(\.composeNewPost) private var composeNewPost
     @Environment(\.openThread) private var openThread
+    @Environment(\.markTabReselectStop) private var markTabReselectStop
 
     /// The filters turned on from the options menu, shared by every feed.
     @AppStorage(FeedSettings.filtersKey) private var filters = FeedFilters()
@@ -40,17 +38,16 @@ struct StoryFeedView: View {
     @Environment(InteractionSync.self) private var interactionSync
 
     /// Keeps the reader's hidden stories, which the feed's filters leave out.
+    /// Hiding is kept on the device, so it needs no account.
     @Environment(InteractionStore.self) private var interactionStore
-    /// Hiding is kept per account, so it's behind the same login sheet as
-    /// upvoting.
-    @Environment(\.requireLogin) private var requireLogin
 
     /// The users the reader has blocked, whose stories the feed leaves out.
     @Environment(BlockedUsersStore.self) private var blockedUsers
 
-    /// The story just hidden, offered back for a few seconds — hiding is a
-    /// swipe away, and there's nowhere else to undo it.
-    @State private var lastHidden: StoryModel?
+    /// What the banner over the bottom of the feed is reporting: a story just
+    /// hidden, offered back for a few seconds — hiding is a swipe away, and
+    /// there's nowhere else to undo it — or a refresh that didn't go through.
+    @State private var banner: StatusBannerItem?
 
     @Binding var path: NavigationPath
 
@@ -62,80 +59,39 @@ struct StoryFeedView: View {
 
     var body: some View {
         List {
-            ForEach(feed.visibleStories) { story in
-                StoryCellView(model: story, path: $path)
-                    // As each row appears, warm the details and thumbnails of the
-                    // rows just below it so they are ready before they scroll in.
-                    .onAppear {
+            // Rows leave the theme's background showing through.
+            Group {
+                ForEach(feed.visibleStories) { story in
+                    FeedStoryRow(story: story, path: $path) {
+                        hide(story)
+                    } onAppear: {
+                        // As each row appears, warm the details and thumbnails of the
+                        // rows just below it so they are ready before they scroll in.
                         Task { await feed.prefetchAhead(after: story.id, using: api) }
+                    } onAuthorKnown: { author in
+                        feed.noteAuthor(author, of: story.id)
                     }
-                    // Trailing swipe hides or marks the story read; a full swipe
-                    // hides it. Hide is listed first so it's the full-swipe
-                    // action.
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button {
-                            requireLogin { hide(story) }
-                        } label: {
-                            Label("Hide", systemImage: "eye.slash")
-                        }
-                        .tint(.gray)
-                        Button {
-                            // Toggle read state: recording greys the title (as an
-                            // opened story does); removing it marks the story unread.
-                            if recentlyViewedStore.hasViewed(story.id) {
-                                recentlyViewedStore.removeView(story.id)
-                            } else {
-                                recentlyViewedStore.recordView(story.id)
-                            }
-                        } label: {
-                            let isRead = recentlyViewedStore.hasViewed(story.id)
-                            Label(
-                                isRead ? "Mark Unread" : "Mark Read",
-                                systemImage: isRead ? "circle" : "checkmark.circle"
-                            )
-                        }
-                        .tint(.indigo)
-                    }
-                    // Leading swipe exposes Upvote and Favorite, matching the
-                    // comment rows' leading Upvote. Upvote is listed first so a
-                    // full swipe triggers it.
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                        Button {
-                            upvote(story)
-                        } label: {
-                            Label("Upvote", systemImage: "arrow.up")
-                        }
-                        .tint(.orange)
-                        Button {
-                            favorite(story)
-                        } label: {
-                            Label("Favorite", systemImage: "heart")
-                        }
-                        .tint(.red)
-                    }
-                    // Long-press shows the same options as the story's toolbar
-                    // ellipsis, plus Hide — the swipe's action, for anyone who
-                    // reaches for the menu instead. Hide is the feed's own, so
-                    // it's added here rather than to the shared options.
-                    .contextMenu {
-                        Group {
-                            StoryOptions(story: story)
-                            Section {
-                                Button("Hide", systemImage: "eye.slash") {
-                                    requireLogin { hide(story) }
-                                }
-                            }
-                        }
-                        // Icons match their text, not the app's orange tint.
-                        .tint(.primary)
-                    }
+                }
             }
+            .themedRowBackground(grouped: false)
         }
         .listStyle(.plain)
+        .themedScreenBackground()
+        // Re-taps of the tab come back to this feed, never past it, and then
+        // scroll it to its first story.
+        .scrollsToTopOnRequest(feed.visibleStories.first?.id)
+        .onAppear { markTabReselectStop(depth: path.count) }
         // The reader's filters have hidden everything loaded. Said plainly, with
         // the way back, rather than left as a blank screen.
         .overlay {
-            if feed.isFilteredEmpty {
+            if let error = feed.firstPageError {
+                LoadFailureView(title: "Couldn't Load Stories", error: error) {
+                    await feed.reload(using: api)
+                    applyFilters()
+                }
+            } else if feed.isLoadingFirstPage {
+                ProgressView()
+            } else if feed.isFilteredEmpty {
                 VStack(spacing: 16) {
                     EmptyFeedView(
                         title: "All Caught Up",
@@ -145,7 +101,7 @@ struct StoryFeedView: View {
                     Button("Show All Stories") {
                         filters = FeedFilters()
                     }
-                    .tint(.orange)
+                    .themeTint()
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
             } else if feed.isSearchEmpty {
@@ -155,21 +111,9 @@ struct StoryFeedView: View {
                 ProgressView()
             }
         }
-        .overlay(alignment: .bottom) {
-            if let lastHidden {
-                HiddenStoryBanner {
-                    undoHide(lastHidden)
-                }
-                .padding(.bottom, 12)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                // Restarted by each hide, so the banner stays up for the
-                // latest one.
-                .task(id: lastHidden.id) {
-                    try? await Task.sleep(for: .seconds(4))
-                    withAnimation { self.lastHidden = nil }
-                }
-            }
-        }
+        .statusBanner($banner)
+        // Coming back to a feed between threads is the natural pause to ask.
+        .requestsReviewWhenDue()
         // The one route by which hiding reaches the list — a swipe, an undo, or
         // switching accounts — so they can't disagree.
         .onChange(of: interactionStore.hiddenIDs) { _, hiddenIDs in
@@ -276,8 +220,19 @@ struct StoryFeedView: View {
     /// so opening it is instant; a pull is an explicit ask for the current
     /// ranking, so it fetches a fresh list first, which the reload then reads.
     private func refreshFeed() async {
-        _ = await api.refreshStoryIds(kind: feedKind)
-        await feed.reload(using: api)
+        // With stories on screen they stay, and the banner says they weren't
+        // refreshed. With none, the feed's own read below fails too, and the
+        // feed shows the failure in their place.
+        do {
+            _ = try await api.refreshStoryIds(kind: feedKind)
+            try await feed.refresh(using: api)
+        } catch {
+            if feed.stories.isEmpty {
+                await feed.reload(using: api)
+            } else if !error.isCancellation {
+                banner = .refreshFailed(error)
+            }
+        }
         // A refresh is when stories read since the last one drop out.
         withAnimation { applyFilters() }
     }
@@ -298,12 +253,13 @@ struct StoryFeedView: View {
     /// Hides a story from the reader's feeds, offering it back for a moment.
     private func hide(_ story: StoryModel) {
         interactionStore.setHidden(true, for: story.id)
-        withAnimation { lastHidden = story }
-    }
-
-    private func undoHide(_ story: StoryModel) {
-        interactionStore.setHidden(false, for: story.id)
-        withAnimation { lastHidden = nil }
+        banner = StatusBannerItem(
+            title: String(localized: "Story Hidden"),
+            systemImage: "eye.slash",
+            actionTitle: "Undo"
+        ) {
+            interactionStore.setHidden(false, for: story.id)
+        }
     }
 
     /// A menu toggle's binding for one filter.
@@ -316,21 +272,87 @@ struct StoryFeedView: View {
     }
 }
 
-/// Confirms a story was hidden and offers it back: a small glass capsule over
-/// the bottom of the feed, as Mail and Photos confirm a removal.
-private struct HiddenStoryBanner: View {
-    let undo: () -> Void
+/// One story in a feed, with its swipe actions and long-press menu.
+///
+/// Always exactly one row: a row that could be nothing makes the list evaluate
+/// every row, on screen or not, to count them. So a blocked author's story is
+/// left out by the feed instead. The row reports the author once the story's
+/// details arrive (`onAuthorKnown`), and the feed changes only if they're
+/// blocked. A story loading therefore redraws its own row, not the feed.
+private struct FeedStoryRow: View {
+    let story: StoryModel
+    @Binding var path: NavigationPath
+    let hide: () -> Void
+    let onAppear: () -> Void
+    let onAuthorKnown: (String) -> Void
+
+    @Environment(\.upvote) private var upvote
+    @Environment(\.favorite) private var favorite
+    @Environment(RecentlyViewedStore.self) private var recentlyViewedStore
 
     var body: some View {
-        HStack(spacing: 16) {
-            Label("Story Hidden", systemImage: "eye.slash")
-                .font(.subheadline.weight(.medium))
-            Button("Undo", action: undo)
-                .font(.subheadline.weight(.semibold))
+        StoryCellView(model: story, path: $path)
+            .onAppear(perform: onAppear)
+            // An author not yet known can't be blocked; the row shows until
+            // they arrive.
+            .onChange(of: story.by, initial: true) { _, author in
+                if !author.isEmpty { onAuthorKnown(author) }
+            }
+            // Trailing swipe hides or marks the story read; a full swipe
+            // hides it. Hide is listed first so it's the full-swipe
+            // action.
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(action: hide) {
+                    Label("Hide", systemImage: "eye.slash")
+                }
+                .tint(.gray)
+                Button {
+                    // Toggle read state: recording greys the title (as an
+                    // opened story does); removing it marks the story unread.
+                    if recentlyViewedStore.hasViewed(story.id) {
+                        recentlyViewedStore.removeView(story.id)
+                    } else {
+                        recentlyViewedStore.recordView(story.id)
+                    }
+                } label: {
+                    let isRead = recentlyViewedStore.hasViewed(story.id)
+                    Label(
+                        isRead ? "Mark Unread" : "Mark Read",
+                        systemImage: isRead ? "circle" : "checkmark.circle"
+                    )
+                }
+                .tint(.indigo)
+            }
+            // Leading swipe exposes Upvote and Favorite, matching the
+            // comment rows' leading Upvote. Upvote is listed first so a
+            // full swipe triggers it.
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button {
+                    upvote(story)
+                } label: {
+                    Label("Upvote", systemImage: "arrow.up")
+                }
                 .tint(.orange)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .glassEffect(.regular.interactive(), in: .capsule)
+                Button {
+                    favorite(story)
+                } label: {
+                    Label("Favorite", systemImage: "heart")
+                }
+                .tint(.red)
+            }
+            // Long-press shows the same options as the story's toolbar
+            // ellipsis, plus Hide — the swipe's action, for anyone who
+            // reaches for the menu instead. Hide is the feed's own, so
+            // it's added here rather than to the shared options.
+            .contextMenu {
+                Group {
+                    StoryOptions(story: story)
+                    Section {
+                        Button("Hide", systemImage: "eye.slash", action: hide)
+                    }
+                }
+                // Icons match their text, not the app's orange tint.
+                .tint(.primary)
+            }
     }
 }

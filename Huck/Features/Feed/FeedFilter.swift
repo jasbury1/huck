@@ -72,6 +72,15 @@ enum FeedFilter: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether the rule judges a story by its details — which arrive after the
+    /// feed has its ids — rather than by its id alone. A feed applying such a
+    /// rule as it builds its list would depend on every story's details, so
+    /// a feed records the stories these leave out as their details arrive
+    /// instead (see `StoryFeed.blockedStoryIDs`).
+    var judgesDetails: Bool {
+        self == .blockedUsers
+    }
+
     /// Whether `story` belongs in the feed under this rule.
     func includes(_ story: StoryModel, in context: FeedFilterContext) -> Bool {
         switch self {
@@ -92,9 +101,10 @@ enum FeedFilter: String, CaseIterable, Identifiable {
 /// stays — greyed, as read stories are — until the next refresh.
 ///
 /// Hiding and blocking are the exceptions, being things the reader does *to
-/// the feed*: a hidden story, or a blocked user's, should go at once, so
-/// `hiddenIDs` and `blockedUsernames` are updated on their own as they change,
-/// leaving the rest of the snapshot as it was.
+/// the feed*: a hidden story, or a blocked user's, should go at once. So
+/// `hiddenIDs` is updated on its own as it changes, leaving the rest of the
+/// snapshot as it was, and `blockedUsernames` is updated likewise (see
+/// `StoryFeed.updateBlockedUsernames(_:)`).
 struct FeedFilterContext {
     /// Stories the reader has opened.
     var readIDs: Set<Int> = []
@@ -154,10 +164,14 @@ struct FeedFilters: Equatable, RawRepresentable {
         }
     }
 
-    /// Whether `story` passes every filter that applies: those switched on,
-    /// and those always applied.
+    /// Every filter that applies: those switched on, and those always applied.
+    var applied: Set<FeedFilter> {
+        active.union(FeedFilter.alwaysApplied)
+    }
+
+    /// Whether `story` passes every filter that applies.
     func includes(_ story: StoryModel, in context: FeedFilterContext) -> Bool {
-        active.union(FeedFilter.alwaysApplied).allSatisfy { $0.includes(story, in: context) }
+        applied.allSatisfy { $0.includes(story, in: context) }
     }
 
     /// What the reader has chosen to leave out, for under the feed's title:

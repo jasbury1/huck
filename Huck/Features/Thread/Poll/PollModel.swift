@@ -24,6 +24,9 @@ final class PollModel {
 
     private(set) var options: [PollOption] = []
 
+    /// Why the options couldn't be loaded, if they couldn't.
+    private(set) var loadError: (any Error)?
+
     /// `nil` until read, and whenever the reader is signed out.
     private(set) var ballot: PollBallot?
 
@@ -70,28 +73,44 @@ final class PollModel {
 
     func loadOptions(using api: any HackerNewsService) async {
         guard options.isEmpty else { return }
-        options = await api.getPollOptions(ids: optionIDs)
+        do {
+            options = try await api.getPollOptions(ids: optionIDs)
+            loadError = nil
+        } catch {
+            if !error.isCancellation { loadError = error }
+        }
     }
 
-    /// Reads the reader's votes, or clears them when no one is signed in.
+    /// Reads the reader's votes, or clears them when no one is signed in. A
+    /// ballot that can't be read is left as it was: the results still show,
+    /// and a vote reads it again first.
     func loadBallot(using api: any HackerNewsService) async {
-        ballot = await api.pollBallot(pollID: pollID, optionIDs: optionIDs)
+        let pollID = pollID
+        do {
+            ballot = try await api.pollBallot(pollID: pollID, optionIDs: optionIDs)
+        } catch {
+            Logger.interactions.notice("Couldn't read the ballot for poll \(pollID, privacy: .public): \(error, privacy: .public)")
+        }
     }
 
     // MARK: - Voting
 
     /// Votes for an option, or withdraws the vote if it has one: updated
-    /// optimistically, and rolled back if Hacker News refuses. Callers gate
-    /// this behind login.
-    func toggleVote(on option: PollOption, using api: any HackerNewsService) async {
+    /// optimistically, and rolled back — then rethrown, for the caller to
+    /// report — if Hacker News refuses. Callers gate this behind login.
+    func toggleVote(on option: PollOption, using api: any HackerNewsService) async throws {
         let id = option.id
         guard !votesInFlight.contains(id) else { return }
         votesInFlight.insert(id)
         defer { votesInFlight.remove(id) }
 
         // Tapped before the ballot arrived — straight after signing in, say.
-        if ballot == nil { await loadBallot(using: api) }
-        guard let ballot, ballot.tokens[id] != nil else { return }
+        if ballot == nil {
+            ballot = try await api.pollBallot(pollID: pollID, optionIDs: optionIDs)
+        }
+        // No ballot means no session; no token, an option HN won't take votes on.
+        guard let ballot else { throw APIError.notLoggedIn }
+        guard ballot.tokens[id] != nil else { throw APIError.voteUnavailable }
 
         let wasVoted = ballot.voted.contains(id)
         setVoted(!wasVoted, on: id)
@@ -100,6 +119,7 @@ final class PollModel {
         } catch {
             setVoted(wasVoted, on: id)
             Logger.interactions.error("Poll vote on option \(id, privacy: .public) failed, rolled back: \(error, privacy: .public)")
+            throw error
         }
     }
 

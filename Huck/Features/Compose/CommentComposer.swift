@@ -194,7 +194,7 @@ struct CommentComposer: View {
         .alert("Couldn't Post Comment", item: $postError) { _ in
             Button("OK", role: .cancel) {}
         } message: { error in
-            Text(error.localizedDescription)
+            Text(error.readerMessage)
         }
         // A Reply action elsewhere in the thread sets the target while the
         // composer is closed, so open it — and focus the field — in response.
@@ -303,13 +303,15 @@ struct CommentComposer: View {
                 draft.text = ""
                 move(to: .cancelled)
             } catch {
-                postError = error
+                if !error.isCancellation { postError = error }
             }
         }
     }
+}
 
-    // MARK: - Pieces
+// MARK: - Pieces
 
+extension CommentComposer {
     /// The compact button shown while cancelled; tapping it starts a comment.
     private var composeButton: some View {
         Button {

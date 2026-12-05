@@ -97,16 +97,23 @@ final class InteractionSync {
         // each page lands in the same reconciliation the Likes and Favorites
         // screens use — including its guards against removing anything on a
         // partial or failed walk.
-        await walk { await self.store.likedStories(username: username, page: $0) }
-        await walk { await self.store.favoriteStories(username: username, page: $0) }
+        await walk { try await self.store.likedStories(username: username, page: $0) }
+        await walk { try await self.store.favoriteStories(username: username, page: $0) }
     }
 
     /// Reads pages in order until the list ends or `maxPages` is reached. A page
-    /// that fails to load reports no further pages, ending the walk — and the
-    /// store, which sees the same failure, won't treat it as the end of the list.
-    private func walk(_ readPage: (Int) async -> (ids: [Int], hasMore: Bool)) async {
-        for page in 0..<maxPages {
-            guard await readPage(page).hasMore else { return }
+    /// that fails to load ends the walk — and the store, which sees the same
+    /// failure, won't treat it as the end of the list. Reconciling happens in
+    /// the background, so a failure is only logged: the reader's next look at
+    /// the list will try again.
+    private func walk(_ readPage: (Int) async throws -> (ids: [Int], hasMore: Bool)) async {
+        do {
+            for page in 0..<maxPages {
+                guard try await readPage(page).hasMore else { return }
+            }
+        } catch {
+            guard !error.isCancellation else { return }
+            Logger.interactions.notice("Reconciliation stopped early: \(error, privacy: .public)")
         }
     }
 }

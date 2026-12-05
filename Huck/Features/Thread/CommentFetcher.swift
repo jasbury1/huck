@@ -23,9 +23,12 @@ class CommentFetcher {
     /// `fetchComments()` has even started.
     private(set) var hasLoaded = false
 
+    /// Why the thread couldn't be loaded, if the last load failed.
+    private(set) var loadError: (any Error)?
+
     /// Whether the thread is known to have no comments, as opposed to not
-    /// having loaded them yet.
-    var isEmpty: Bool { hasLoaded && !isLoading && comments.isEmpty }
+    /// having loaded them yet, or failing to.
+    var isEmpty: Bool { hasLoaded && !isLoading && comments.isEmpty && loadError == nil }
 
     /// Ids of comments whose reply subtrees are collapsed (hidden).
     var collapsedIds: Set<Int> = []
@@ -55,19 +58,28 @@ class CommentFetcher {
     /// snapshot; a Firebase-walked thread streams in progressively. Each snapshot only
     /// appends to the last, so the list grows downward without reflowing — the animated
     /// assignment simply fades the new rows in.
+    ///
+    /// A failure is kept in `loadError`; calling this again retries.
     func fetchComments(using api: any HackerNewsService) async {
         isLoading = true
-        for await snapshot in api.streamComments(for: id) {
-            withAnimation(.easeIn(duration: 0.2)) {
-                comments = snapshot
+        loadError = nil
+        var failure: (any Error)?
+        do {
+            for try await snapshot in api.streamComments(for: id) {
+                withAnimation(.easeIn(duration: 0.2)) {
+                    comments = snapshot
+                }
             }
+        } catch {
+            failure = error
         }
         // A cancelled load ends early, so what it found says nothing about
         // whether the thread has comments. SwiftUI cancels and restarts the
         // view's task as it disappears and reappears, and the cancelled load
         // can finish after its replacement has started — marking the thread
         // loaded then would show "No comments yet." over the load still running.
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, failure?.isCancellation != true else { return }
+        loadError = failure
         isLoading = false
         hasLoaded = true
     }
@@ -78,15 +90,25 @@ class CommentFetcher {
     /// Unlike `fetchComments()`, the snapshots aren't shown as they arrive: a
     /// streamed thread restarts from a handful of comments, so assigning those
     /// over a full list would empty the screen and refill it in front of the
-    /// reader. Instead the thread is swapped in once, complete. An empty result
-    /// — which is also how a failed load arrives — leaves the thread as it was.
-    func refreshComments(using api: any HackerNewsService) async {
+    /// reader. Instead the thread is swapped in once, complete.
+    ///
+    /// A failure leaves the thread as it was and is thrown for the caller to
+    /// report — unless there was no thread on screen, when it's simply a
+    /// failed load, kept in `loadError`.
+    func refreshComments(using api: any HackerNewsService) async throws {
         // The first load is still streaming in; let it finish rather than race it.
         guard !isLoading else { return }
+        // Nothing on screen to protect: just load it, streaming as usual.
+        guard !comments.isEmpty else {
+            await fetchComments(using: api)
+            return
+        }
         var latest: [Comment] = []
-        for await snapshot in api.streamComments(for: id) {
+        for try await snapshot in api.streamComments(for: id) {
             latest = snapshot
         }
+        // An empty thread over a full one is the mirrors lagging behind
+        // comments posted from here, not every comment vanishing at once.
         guard !latest.isEmpty, !Task.isCancelled else { return }
         // Comments posted from here, still awaiting an id lookup, are replaced
         // by the server's copies, which carry their real ids.

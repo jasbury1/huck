@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Huck doesn't work the way it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected to see instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a story's comments
+        2. Swipe a comment to the left
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: iPhone model
+      placeholder: iPhone 17 Pro
+    validations:
+      required: true
+  - type: input
+    id: ios-version
+    attributes:
+      label: iOS version
+      description: In Settings > General > About.
+      placeholder: "27.2"
+    validations:
+      required: true
+  - type: input
+    id: huck-version
+    attributes:
+      label: Huck version
+      description: At the bottom of Huck's Settings.
+      placeholder: 1.0 (1)
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or recordings
+      description: Optional, but they help.

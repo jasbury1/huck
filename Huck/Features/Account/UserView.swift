@@ -30,6 +30,11 @@ struct UserView: View {
     /// account's pages on screen.
     @State private var feedsUsername: String?
 
+    /// `session.postedCommentCount` when `comments` was last loaded, or `nil`
+    /// before then. Differing on appear means a comment was posted since, and
+    /// the list is refreshed to show it.
+    @State private var commentsPostedCount: Int?
+
     /// What the signed-out "Sign In" card does. The account tab owns the login
     /// sheet — it offers the same action from its toolbar menu — so this view
     /// only reports the tap. Profiles reached from a story always have a
@@ -43,6 +48,9 @@ struct UserView: View {
     /// A snapshot feed built from the store's current order (most-recent first).
     /// Rebuilt whenever the tab is shown so newly-opened stories appear.
     @State private var recentlyViewed: StoryFeed?
+
+    /// A pull-to-refresh that didn't go through, reported over the page.
+    @State private var banner: StatusBannerItem?
 
     init(
         username: String?,
@@ -88,6 +96,8 @@ struct UserView: View {
     // scroll, from inside the scroll view's own layout pass.
 
     @State private var scrollPosition = ScrollPosition()
+    /// Changes when the tab is tapped again while on this page.
+    @Environment(\.scrollToTopRequests) private var scrollToTopRequests
     /// The profile header's height, which is where the tab bar rests.
     @State private var headerHeight: CGFloat = 0
     /// The tab bar's top in the scroll content's coordinate space.
@@ -138,8 +148,9 @@ struct UserView: View {
         }
     }
 
-    /// The view's background (white in light mode).
-    private let cardBackgroundColor = Color(UIColor.systemBackground)
+    /// The theme, whose background the page is drawn on (white in light mode).
+    @Environment(\.theme) private var theme
+    private var cardBackgroundColor: Color { theme.background }
 
     // MARK: - Tabs available
 
@@ -191,7 +202,14 @@ struct UserView: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
             visibleHeight = height
         }
+        // A re-tap of the tab while on this page. Read here rather than
+        // through `scrollsToTopOnRequest(_:)`, which is for lists; this
+        // scroll view already follows a scroll position.
+        .onChange(of: scrollToTopRequests) {
+            withAnimation { scrollPosition.scrollTo(edge: .top) }
+        }
         .refreshable { await refresh(currentTab) }
+        .statusBanner($banner)
         // In a split view's leading column the bar draws no background of its
         // own, so once the tab bar pins, the header would go on scrolling
         // visibly behind the title and buttons. Instead, while pinned, a white
@@ -218,7 +236,7 @@ struct UserView: View {
         // above.
         .background {
             VStack(spacing: 0) {
-                isTabBarPinned ? cardBackgroundColor : Color(.secondarySystemBackground)
+                isTabBarPinned ? cardBackgroundColor : theme.secondaryBackground
                 cardBackgroundColor
             }
             .ignoresSafeArea()
@@ -252,6 +270,7 @@ struct UserView: View {
         // Keyed on `username` so signing in or out reloads in place rather than
         // through a fresh view — which would tear down the login sheet mid-flight.
         .task(id: username) { await loadProfile() }
+        .onAppear { refreshCommentsIfPostedSince() }
         .sheet(isPresented: $showingFullBio) {
             BioSheet(username: username ?? "", about: user?.about ?? "")
         }
@@ -283,10 +302,13 @@ struct UserView: View {
             feedsUsername = username
         }
         guard let posts, let comments else { return }
+        if isCurrentUser { commentsPostedCount = session.postedCommentCount }
 
         // Eagerly warm the profile and both default tabs' first pages in
         // parallel, so switching between Posts and Comments feels instant.
-        async let fetchedUser = api.getUser(for: username)
+        // A profile that can't be read leaves the header without karma or a
+        // bio; the tabs, which fail the same way, say why and offer a retry.
+        async let fetchedUser = try? api.getUser(for: username)
         async let loadedPosts: Void = posts.loadMore(using: api)
         async let loadedComments: Void = comments.loadMore(using: api)
         user = await fetchedUser
@@ -298,19 +320,34 @@ struct UserView: View {
     /// Pull-to-refresh: re-fetches the profile (karma and bio) alongside the
     /// tab being pulled. The other tabs keep their pages — they weren't asked
     /// for, and re-fetching them would spend requests on lists not on screen.
+    /// A failure keeps what's on screen, and the banner says so.
     private func refresh(_ tab: ContentTab) async {
         async let fetchedUser: User? = if let username {
-            await api.getUser(for: username)
+            try? await api.getUser(for: username)
         } else {
             nil
         }
-        switch tab {
-        case .posts: await posts?.refresh(using: api)
-        case .comments: await comments?.refresh(using: api)
-        case .recentlyViewed: await refreshRecentlyViewed()
+        do {
+            switch tab {
+            case .posts: try await posts?.refresh(using: api)
+            case .comments: try await comments?.refresh(using: api)
+            case .recentlyViewed: await refreshRecentlyViewed()
+            }
+        } catch {
+            if !error.isCancellation { banner = .refreshFailed(error) }
         }
-        // A failed fetch keeps the profile already on screen.
         if let fetched = await fetchedUser { user = fetched }
+    }
+
+    /// Refreshes the comments tab if the reader has posted a comment since it
+    /// last loaded — so going to their profile right after posting shows it.
+    /// The comment comes from Firebase until Algolia indexes it (see
+    /// `HackerNewsAPI.getUserComments`).
+    private func refreshCommentsIfPostedSince() {
+        guard isCurrentUser, let comments, let loadedAt = commentsPostedCount,
+              loadedAt != session.postedCommentCount else { return }
+        commentsPostedCount = session.postedCommentCount
+        Task { try? await comments.refresh(using: api) }
     }
 
     /// Refreshes the recently-viewed feed so it reflects stories opened since the
@@ -328,8 +365,26 @@ struct UserView: View {
         await feed.reload(using: api)
     }
 
-    // MARK: - Header
+    // MARK: - Bio
 
+    /// Length of the fade ramp (opaque → clear) at the bottom of a clipped bio.
+    private let bioFadeHeight: CGFloat = 32
+    /// How far above the bottom edge the fade reaches fully clear.
+    private let bioFadeEndInset: CGFloat = 24
+
+    /// Maximum height of the bio before it clips. A future "Expand" control will
+    /// lift this cap.
+    private let bioMaxHeight: CGFloat = 140
+    /// The bio's full (unclipped) height, measured to decide whether to clip and
+    /// show "Read more".
+    @State private var bioFullHeight: CGFloat = 0
+    /// Whether the full-bio sheet is presented.
+    @State private var showingFullBio = false
+}
+
+// MARK: - Header
+
+extension UserView {
     /// The top of the page, under the large title: karma, bio, and actions.
     /// It scrolls away beneath the navigation bar, leaving the pinned tab bar.
     var profileHeader: some View {
@@ -343,7 +398,7 @@ struct UserView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // A subtle grey backdrop behind the profile info that sets the white
         // bio/action cards apart — stopping before the pinned tab bar below.
-        .background(Color(.secondarySystemBackground))
+        .background(theme.secondaryBackground)
         // The tab bar pins once the page has scrolled this far.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
             headerHeight = $0
@@ -369,11 +424,6 @@ struct UserView: View {
             updateTabBarPinned()
         }
     }
-
-    /// Length of the fade ramp (opaque → clear) at the bottom of a clipped bio.
-    private let bioFadeHeight: CGFloat = 32
-    /// How far above the bottom edge the fade reaches fully clear.
-    private let bioFadeEndInset: CGFloat = 24
 
     /// Mask for the bio: opaque for a bio that fits, but ramping to clear near the
     /// bottom when it's clipped, softening the cut-off. The clear point sits
@@ -405,15 +455,6 @@ struct UserView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Maximum height of the bio before it clips. A future "Expand" control will
-    /// lift this cap.
-    private let bioMaxHeight: CGFloat = 140
-    /// The bio's full (unclipped) height, measured to decide whether to clip and
-    /// show "Read more".
-    @State private var bioFullHeight: CGFloat = 0
-    /// Whether the full-bio sheet is presented.
-    @State private var showingFullBio = false
-
     var userSummary: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Signed out there's no karma to report, so the subtitle explains
@@ -440,7 +481,7 @@ struct UserView: View {
                     // list's scroll gestures. Without it, the Text respects the cap.
                     FormattedTextView(text: about)
                         // Links take the tint, which is primary outside content.
-                        .tint(.orange)
+                        .themeTint()
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         // A hidden copy at the same width reports the full height
                         // (`fixedSize` keeps it from being clipped), so we can decide
@@ -483,7 +524,7 @@ struct UserView: View {
                                 } label: {
                                     Text("Read more")
                                         .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(.themeAccent)
                                         .padding(.leading, 32)
                                         .background(
                                             LinearGradient(
@@ -500,7 +541,7 @@ struct UserView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(cardBackgroundColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -510,47 +551,84 @@ struct UserView: View {
     /// side by side; other users see only Favorites (their likes are private),
     /// spanning the full width. Both need an account to resolve against, so
     /// signed out they give way to the action that gets you one.
+    ///
+    /// Where a title wouldn't fit on one line beside its icon — a narrow split
+    /// view column — every card puts its title under its icon instead, so the
+    /// pair stays matched.
     var profileActionButtons: some View {
-        HStack(spacing: 12) {
-            if let username {
-                if isCurrentUser {
-                    profileActionButton("Likes", systemImage: "arrow.up", iconColor: .orange) {
-                        path.append(ItemNavigation.liked)
-                    }
-                }
-                profileActionButton("Favorites", systemImage: "heart", iconColor: .red) {
-                    path.append(ItemNavigation.favorites(user: username))
-                }
-            } else if let onSignIn {
-                profileActionButton("Sign In", systemImage: "person.crop.circle", iconColor: .orange, action: onSignIn)
-            }
+        ViewThatFits(in: .horizontal) {
+            profileActionRow(isStacked: false)
+            profileActionRow(isStacked: true)
         }
         .padding(.top, 8)
     }
 
+    private func profileActionRow(isStacked: Bool) -> some View {
+        EqualWidthHStack(spacing: 12) {
+            if let username {
+                if isCurrentUser {
+                    profileActionButton("Likes", systemImage: "arrow.up", iconColor: .orange, isStacked: isStacked) {
+                        path.append(ItemNavigation.liked)
+                    }
+                }
+                profileActionButton("Favorites", systemImage: "heart", iconColor: .red, isStacked: isStacked) {
+                    path.append(ItemNavigation.favorites(user: username))
+                }
+            } else if let onSignIn {
+                profileActionButton(
+                    "Sign In",
+                    systemImage: "person.crop.circle",
+                    iconColor: .orange,
+                    isStacked: isStacked,
+                    action: onSignIn
+                )
+            }
+        }
+    }
+
     /// A neutral (system-background) card button: a colored leading icon, the
-    /// left-aligned title, and a trailing chevron.
+    /// left-aligned title, and a trailing chevron — or, stacked, the title
+    /// under the icon, both left-aligned, without the chevron.
     private func profileActionButton(
         _ title: LocalizedStringKey,
         systemImage: String,
         iconColor: Color,
+        isStacked: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .foregroundStyle(iconColor)
-                Text(title)
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            Group {
+                if isStacked {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Image(systemName: systemImage)
+                            .foregroundStyle(iconColor)
+                        Text(title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(spacing: 8) {
+                        Image(systemName: systemImage)
+                            .foregroundStyle(iconColor)
+                        // One line, so `ViewThatFits` measures the title
+                        // unwrapped and stacks the cards rather than wrap it.
+                        Text(title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // Up to the row's height, which is the tallest card's.
+            .frame(maxHeight: .infinity)
+            .background(cardBackgroundColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -690,7 +768,8 @@ struct UserView: View {
                     title: "No Comments",
                     systemImage: "bubble.left.and.bubble.right",
                     description: "Comments \(username) posts will show up here."
-                )
+                ),
+                failureTitle: "Couldn't Load Comments"
             ) { comment in
                 UserCommentRow(comment: comment, path: $path) {
                     comments.removeAll { $0.id == comment.id }
@@ -729,7 +808,7 @@ struct BioSheet: View {
         NavigationStack {
             ScrollView {
                 FormattedTextView(text: about)
-                    .tint(.orange)
+                    .themeTint()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
@@ -743,6 +822,48 @@ struct BioSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// Lays out its subviews side by side at one shared width — an even share of
+/// the space it's given. Asked for its ideal width, as `ViewThatFits` does, it
+/// answers with room for every subview at the widest one's ideal width, so a
+/// layout only fits when each of its even shares does.
+private struct EqualWidthHStack: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width = proposal.width ?? idealWidth(of: subviews)
+        let columnWidth = columnWidth(in: width, count: subviews.count)
+        let height = subviews
+            .map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }
+            .max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let columnWidth = columnWidth(in: bounds.width, count: subviews.count)
+        // Every card takes the row's full height, so a pair stays matched.
+        let columnProposal = ProposedViewSize(width: columnWidth, height: bounds.height)
+        var x = bounds.minX
+        for subview in subviews {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: columnProposal)
+            x += columnWidth + spacing
+        }
+    }
+
+    private func idealWidth(of subviews: Subviews) -> CGFloat {
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return widest * CGFloat(subviews.count) + totalSpacing(count: subviews.count)
+    }
+
+    private func columnWidth(in width: CGFloat, count: Int) -> CGFloat {
+        max(0, (width - totalSpacing(count: count)) / CGFloat(count))
+    }
+
+    private func totalSpacing(count: Int) -> CGFloat {
+        spacing * CGFloat(max(0, count - 1))
     }
 }
 

@@ -36,8 +36,9 @@ class InteractionStore {
     /// declared dependency instead of an ambient one.
     private let session: UserSession
 
-    /// The user the *loaded* state belongs to; `nil` when logged out. Distinct
-    /// from `session.username`: the in-memory sets belong to whoever they were
+    /// The user the *loaded* state belongs to; `nil` for the signed-out guest,
+    /// whose state is only ever stories hidden. Distinct from
+    /// `session.username`: the in-memory sets belong to whoever they were
     /// loaded for, and persisting against anyone else would corrupt their file.
     private var username: String?
 
@@ -53,6 +54,7 @@ class InteractionStore {
     private var favoritesWalk = ListWalk()
     private var upvotedWalk = ListWalk()
     private var upvotedCommentsWalk = ListWalk()
+    private var favoriteCommentsWalk = ListWalk()
 
     /// Where votes, favorites and the reader's lists are sent and read.
     private let api: any HackerNewsService
@@ -65,9 +67,18 @@ class InteractionStore {
 
     /// (Re)loads persisted state for whoever is currently logged in. Call after a
     /// login/logout so the store reflects the active account.
+    ///
+    /// Stories hidden while signed out are carried into the account signing in,
+    /// as recently viewed stories are, and the guest starts afresh.
     func loadForCurrentUser() {
         username = session.username
-        interactions = username.map(InteractionPersistence.load) ?? PersistedInteractions()
+        interactions = InteractionPersistence.load(username: username)
+        guard username != nil else { return }
+        let guestHidden = InteractionPersistence.load(username: nil).hidden
+        guard !guestHidden.isEmpty else { return }
+        interactions.hidden.formUnion(guestHidden)
+        persist()
+        InteractionPersistence.save(PersistedInteractions(), username: nil)
     }
 
     /// The interaction state for a story id. Views read this to render state.
@@ -86,13 +97,13 @@ class InteractionStore {
     }
 
     /// Toggles the upvote on a story: updates local state and the shared score
-    /// delta optimistically, calls the API, and rolls both back if the request
-    /// fails. No-op when logged out (callers should route to login first).
+    /// delta optimistically, calls the API, and rolls both back — then rethrows,
+    /// for the caller to report — if the request fails. No-op when logged out (callers should route to login first).
     ///
     /// Note it adjusts the shared `scoreDeltas` rather than `story.score`: because
     /// the same story is represented by multiple `StoryModel` instances, mutating a
     /// single instance's score would desync the others (see the score-drift bug).
-    func toggleUpvote(_ story: StoryModel) async {
+    func toggleUpvote(_ story: StoryModel) async throws {
         guard session.isSignedIn else { return }
 
         let id = story.id
@@ -114,6 +125,7 @@ class InteractionStore {
             setUpvoted(wasUpvoted, for: id)
             adjustScoreDelta(by: wasUpvoted ? 1 : -1, for: id)
             Logger.interactions.error("\(wasUpvoted ? "Unvote" : "Upvote", privacy: .public) on story \(id, privacy: .public) failed, rolled back: \(error, privacy: .public)")
+            throw error
         }
     }
 
@@ -131,10 +143,8 @@ class InteractionStore {
     /// site. No score delta is applied: the fetched score already reflects these
     /// votes. In practice `username` is always the signed-in user, since Hacker
     /// News shows `/upvoted` to no one else.
-    func likedStories(username: String, page: Int = 0) async -> (ids: [Int], hasMore: Bool) {
-        guard let result = await api.getLikedStories(username: username, page: page) else {
-            return ([], false)
-        }
+    func likedStories(username: String, page: Int = 0) async throws -> (ids: [Int], hasMore: Bool) {
+        let result = try await api.getLikedStories(username: username, page: page)
         if username == self.username {
             reconcile(&upvotedWalk, page: page, result: result, into: \.upvoted)
         }
@@ -150,12 +160,12 @@ class InteractionStore {
     }
 
     /// Toggles the upvote on a comment: flips local state optimistically, calls
-    /// the API, and rolls back if the request fails. No-op when logged out
-    /// (callers route to login first).
+    /// the API, and rolls back and rethrows if the request fails. No-op when
+    /// logged out (callers route to login first).
     ///
     /// No score delta, unlike a story: Hacker News doesn't publish a comment's
     /// score, so there's no number on screen for a vote to move.
-    func toggleCommentUpvote(id: Int) async {
+    func toggleCommentUpvote(id: Int) async throws {
         guard session.isSignedIn else { return }
 
         let wasUpvoted = interactions.upvotedComments.contains(id)
@@ -171,6 +181,7 @@ class InteractionStore {
         } catch {
             setCommentUpvoted(wasUpvoted, for: id)
             Logger.interactions.error("\(wasUpvoted ? "Unvote" : "Upvote", privacy: .public) on comment \(id, privacy: .public) failed, rolled back: \(error, privacy: .public)")
+            throw error
         }
     }
 
@@ -181,16 +192,63 @@ class InteractionStore {
     /// orange arrows for comments upvoted on the web or before this install.
     /// Hacker News shows the list to no one but its owner, so in practice
     /// `username` is always the signed-in user.
-    func likedComments(username: String, page: Int = 0) async -> (comments: [UserComment], hasMore: Bool) {
-        guard let result = await api.getLikedComments(username: username, page: page) else {
-            return ([], false)
-        }
+    func likedComments(username: String, page: Int = 0) async throws -> (comments: [UserComment], hasMore: Bool) {
+        let result = try await api.getLikedComments(username: username, page: page)
         if username == self.username {
             reconcile(
                 &upvotedCommentsWalk,
                 page: page,
                 result: (result.comments.map(\.id), result.hasMore),
                 into: \.upvotedComments
+            )
+        }
+        return result
+    }
+
+    // MARK: - Comment favorites
+
+    /// Whether the reader has favorited a comment. Read by every comment row
+    /// to fill its heart.
+    func isCommentFavorited(_ id: Int) -> Bool {
+        interactions.favoritedComments.contains(id)
+    }
+
+    /// Toggles the favorite on a comment: flips local state optimistically,
+    /// calls the API, and rolls back and rethrows if the request fails. No-op
+    /// when logged out (callers route to login first).
+    func toggleCommentFavorite(id: Int) async throws {
+        guard session.isSignedIn else { return }
+
+        let wasFavorited = interactions.favoritedComments.contains(id)
+        setCommentFavorited(!wasFavorited, for: id)
+
+        do {
+            if wasFavorited {
+                try await api.unfavoriteComment(id: id)
+            } else {
+                try await api.favoriteComment(id: id)
+            }
+            persist()
+        } catch {
+            setCommentFavorited(wasFavorited, for: id)
+            Logger.interactions.error("\(wasFavorited ? "Unfavorite" : "Favorite", privacy: .public) on comment \(id, privacy: .public) failed, rolled back: \(error, privacy: .public)")
+            throw error
+        }
+    }
+
+    /// A page of a user's favorited comments for display, most-recent first.
+    ///
+    /// As with `favoriteStories`, the reader's own list is authoritative for
+    /// their favorite state, so each page is folded into the store; another
+    /// user's list says nothing about what the reader has favorited.
+    func favoriteComments(username: String, page: Int = 0) async throws -> (comments: [UserComment], hasMore: Bool) {
+        let result = try await api.getFavoriteComments(username: username, page: page)
+        if username == self.username {
+            reconcile(
+                &favoriteCommentsWalk,
+                page: page,
+                result: (result.comments.map(\.id), result.hasMore),
+                into: \.favoritedComments
             )
         }
         return result
@@ -204,11 +262,10 @@ class InteractionStore {
     }
 
     /// Hides a story from the reader's feeds, or brings it back. Kept on this
-    /// device for now, per account like the rest of the store; Hacker News has
-    /// its own hide, which this doesn't yet send to. No-op when logged out
-    /// (callers route to login first).
+    /// device, per account like the rest of the store — and, signed out, in the
+    /// guest's state, which signing in carries over. Hacker News has its own
+    /// hide, which this doesn't send to, so no account is needed.
     func setHidden(_ isHidden: Bool, for id: Int) {
-        guard session.isSignedIn else { return }
         if isHidden {
             interactions.hidden.insert(id)
         } else {
@@ -219,15 +276,14 @@ class InteractionStore {
 
     /// Brings every hidden story back into the reader's feeds.
     func unhideAll() {
-        guard session.isSignedIn else { return }
         interactions.hidden.removeAll()
         persist()
     }
 
     /// Toggles the favorite on a story: flips local state optimistically, calls the
-    /// API, and rolls back if it fails. No-op when logged out (callers route to
-    /// login first). Unlike voting, favoriting doesn't affect the score.
-    func toggleFavorite(_ story: StoryModel) async {
+    /// API, and rolls back and rethrows if it fails. No-op when logged out
+    /// (callers route to login first). Unlike voting, favoriting doesn't affect the score.
+    func toggleFavorite(_ story: StoryModel) async throws {
         guard session.isSignedIn else { return }
 
         let id = story.id
@@ -245,6 +301,7 @@ class InteractionStore {
         } catch {
             setFavorited(wasFavorited, for: id)
             Logger.interactions.error("\(wasFavorited ? "Unfavorite" : "Favorite", privacy: .public) on story \(id, privacy: .public) failed, rolled back: \(error, privacy: .public)")
+            throw error
         }
     }
 
@@ -255,10 +312,8 @@ class InteractionStore {
     /// reaches the end of the list, clearing ones unfavorited elsewhere. Another
     /// user's favorites are returned untouched: they say nothing about what *we*
     /// have favorited.
-    func favoriteStories(username: String, page: Int = 0) async -> (ids: [Int], hasMore: Bool) {
-        guard let result = await api.getFavoriteStories(username: username, page: page) else {
-            return ([], false)
-        }
+    func favoriteStories(username: String, page: Int = 0) async throws -> (ids: [Int], hasMore: Bool) {
+        let result = try await api.getFavoriteStories(username: username, page: page)
         if username == self.username {
             reconcile(&favoritesWalk, page: page, result: result, into: \.favorited)
         }
@@ -286,8 +341,8 @@ class InteractionStore {
     ///
     /// Two guards keep that from ever removing wrongly. Pages must arrive in
     /// sequence, so a gap (two feeds paging the same list concurrently) demotes
-    /// the walk to add-only. And a failed fetch reaches us as `nil` upstream
-    /// rather than an empty final page, so a network blip mid-walk can't be
+    /// the walk to add-only. And a failed fetch throws upstream rather than
+    /// arriving as an empty final page, so a network blip mid-walk can't be
     /// mistaken for the end of the list.
     private func reconcile(
         _ walk: inout ListWalk,
@@ -331,6 +386,14 @@ class InteractionStore {
         }
     }
 
+    private func setCommentFavorited(_ value: Bool, for id: Int) {
+        if value {
+            interactions.favoritedComments.insert(id)
+        } else {
+            interactions.favoritedComments.remove(id)
+        }
+    }
+
     private func setFavorited(_ value: Bool, for id: Int) {
         if value {
             interactions.favorited.insert(id)
@@ -350,7 +413,6 @@ class InteractionStore {
     }
 
     private func persist() {
-        guard let username else { return }
         InteractionPersistence.save(interactions, username: username)
     }
 }

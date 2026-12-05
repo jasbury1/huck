@@ -28,9 +28,9 @@ final class ProfileScrollTests: XCTestCase {
         app.tabBars.buttons["Account"].tap()
 
         // The signed-out page offers only Recently Viewed; a profile, Posts.
-        let recentlyViewed = app.buttons["Recently viewed"]
-        XCTAssertTrue(recentlyViewed.waitForExistence(timeout: 10) || app.buttons["Posts"].waitForExistence(timeout: 10))
-        let pill = recentlyViewed.exists ? recentlyViewed : app.buttons["Posts"]
+        let recentlyViewed = app.pillTab("Recently viewed")
+        XCTAssertTrue(recentlyViewed.waitForExistence(timeout: 10) || app.pillTab("Posts").waitForExistence(timeout: 10))
+        let pill = recentlyViewed.exists ? recentlyViewed : app.pillTab("Posts")
         let navigationBar = app.navigationBars.firstMatch
         // How far the page scrolls before the bar pins under the nav bar.
         let pinDistance = pill.frame.minY - navigationBar.frame.maxY
@@ -63,8 +63,8 @@ final class ProfileScrollTests: XCTestCase {
         let app = XCUIApplication.launchedWithFixtures()
         app.openProfile(of: "pg")
 
-        let posts = app.buttons["Posts"]
-        let comments = app.buttons["Comments"]
+        let posts = app.pillTab("Posts")
+        let comments = app.pillTab("Comments")
         XCTAssertTrue(posts.waitForExistence(timeout: 15))
         XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 15) || app.staticTexts.count > 10)
 

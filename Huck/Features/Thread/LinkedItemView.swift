@@ -21,7 +21,7 @@ struct LinkedItemView: View {
     private enum Resolution {
         case loading
         case found(ThreadLocation)
-        case missing
+        case failed(any Error)
     }
 
     @State private var resolution = Resolution.loading
@@ -33,21 +33,25 @@ struct LinkedItemView: View {
                 ProgressView()
             case let .found(location):
                 StoryTextView(storyId: location.storyID, path: $path, scrollTo: location.commentID)
-            case .missing:
-                ContentUnavailableView(
-                    "Couldn't Open Link",
-                    systemImage: "link",
-                    description: Text("This post may have been deleted, or the connection was lost.")
-                )
+            case let .failed(error):
+                LoadFailureView(title: "Couldn't Open Link", error: error) {
+                    resolution = .loading
+                    await resolve()
+                }
             }
         }
         .task(id: itemID) {
             guard case .loading = resolution else { return }
-            if let location = await api.threadLocation(ofItem: itemID) {
-                resolution = .found(location)
-            } else if !Task.isCancelled {
-                resolution = .missing
-            }
+            await resolve()
+        }
+    }
+
+    private func resolve() async {
+        do {
+            resolution = try await .found(api.threadLocation(ofItem: itemID))
+        } catch {
+            guard !error.isCancellation else { return }
+            resolution = .failed(error)
         }
     }
 }

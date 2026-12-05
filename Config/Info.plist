@@ -2,6 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- huck:// links, which open Hacker News pages in Huck: huck://item?id=…,
+	     huck://user?id=…, or any news.ycombinator.com link with its scheme
+	     swapped. See ItemNavigation(hackerNewsURL:). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>huck</string>
+			</array>
+		</dict>
+	</array>
 	<!-- The launch screen: Huck's head from the app icon, centered on the
 	     system orange (iOS 27's light systemOrange, #FF8D28). Set here because build settings can't express its nested keys;
 	     everything else in Info.plist is generated from App.xcconfig. -->

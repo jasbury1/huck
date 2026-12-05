@@ -5,7 +5,6 @@
 //  Created by James Asbury on 12/22/25.
 //
 
-import OSLog
 import SwiftUI
 
 struct ContentView: View {
@@ -45,36 +44,46 @@ struct ContentView: View {
 
     @Environment(\.scenePhase) private var scenePhase
 
-    /// The window's size, measured here above the tab view and its columns, to
-    /// choose the story row layout once for the whole app.
-    @State private var windowSize = CGSize.zero
+    /// The tab on screen, kept in scene storage so the app reopens where it
+    /// was left.
+    @SceneStorage("selectedTab") private var selectedTab = AppTab.feed
 
-    /// The light/dark override, chosen in Settings. Applied here at the root of
-    /// the window's content so it reaches every tab, and every sheet and popover
-    /// presented from them — those follow the window's scheme, not the view they
-    /// were presented from.
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    /// Taps on each tab's item made while it was already selected, handed to
+    /// the tab as `tabReselections`.
+    @State private var reselections: [AppTab: Int] = [:]
 
-    /// Which side story thumbnails sit on, chosen in Settings. Automatic
-    /// decides from `windowSize`.
-    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .automatic
+    /// The tab view's selection. The tab view sets it again when the selected
+    /// tab's item is tapped, which is how a re-tap is told from a switch.
+    private var tabSelection: Binding<AppTab> {
+        Binding {
+            selectedTab
+        } set: { tab in
+            if tab == selectedTab {
+                reselections[tab, default: 0] += 1
+            }
+            selectedTab = tab
+        }
+    }
+
+    /// Links opened from outside the app, which the Feed tab opens.
+    @State private var linkRouter = LinkRouter.shared
+
+    /// The theme, chosen in Settings. Applied here at the root of the window's
+    /// content so it reaches every tab, and every sheet and popover presented
+    /// from them — those follow the window's scheme, not the view they were
+    /// presented from.
+    @AppStorage(AppTheme.storageKey) private var appTheme = AppTheme.default
+
+    /// Which side story thumbnails sit on, and how large they are, chosen in
+    /// Settings.
+    @AppStorage(ThumbnailPosition.storageKey) private var thumbnailPosition: ThumbnailPosition = .left
+    @AppStorage(ThumbnailSize.storageKey) private var thumbnailSize: ThumbnailSize = .large
 
     /// Debug mode, switched on in Settings. Re-checked against the build, so a
     /// setting left on while developing never shows the tab in a release build.
     @AppStorage(DebugMode.enabledKey) private var isDebugModeEnabled = false
     private var showsDebugTab: Bool {
         isDebugModeEnabled && DebugMode.isAvailable
-    }
-
-    /// Whether Settings gets a tab of its own, rather than living behind the
-    /// Account tab's gear. Only where the tab bar has room to spare: an iPhone
-    /// Duo, folded or not and however it's held, puts its tabs in a column down
-    /// the trailing edge, and an iPad lays them along the top. SwiftUI reports
-    /// the Duo's column as a bottom bar, so it's recognised by the window's
-    /// shape instead. Every iPhone is too narrow a shape to qualify, so its
-    /// bottom bar keeps three tabs.
-    private var showsSettingsTab: Bool {
-        windowSize.isSquarerThanPhone
     }
 
     init(api: any HackerNewsService) {
@@ -91,26 +100,26 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView {
-            Tab("Feed", systemImage: "newspaper.fill") {
+        TabView(selection: tabSelection) {
+            // These two are split views, which the system doesn't take back
+            // to their first page on a re-tap, as it does a navigation stack.
+            // They're told of the re-tap and do it themselves.
+            Tab("Feed", systemImage: "newspaper.fill", value: .feed) {
                 FeedView()
                     .tint(.primary)
+                    .environment(\.tabReselections, reselections[.feed, default: 0])
             }
-            // Settings is usually reached from the gear in the Account tab's
-            // toolbar; it only becomes a tab where there's room for one.
-            Tab("Account", systemImage: "person.circle") {
+            Tab("Account", systemImage: "person.circle", value: .account) {
                 AccountView()
                     .tint(.primary)
+                    .environment(\.tabReselections, reselections[.account, default: 0])
             }
-            if showsSettingsTab {
-                Tab("Settings", systemImage: "gearshape") {
-                    // Already a tab, so there's no sheet for Done to close.
-                    SettingsView(showsDoneButton: false)
-                        .tint(.primary)
-                }
+            Tab("Settings", systemImage: "gearshape", value: .settings) {
+                SettingsView()
+                    .tint(.primary)
             }
             if showsDebugTab {
-                Tab("Debug", systemImage: "ladybug") {
+                Tab("Debug", systemImage: "ladybug", value: .debug) {
                     DebugView()
                         .tint(.primary)
                 }
@@ -120,7 +129,7 @@ struct ContentView: View {
             // puts a search bar in each one's navigation bar. `SearchView`
             // brings its own navigation stack, since opening a result has to
             // push within search rather than into another tab's stack.
-            Tab(role: .search) {
+            Tab(value: .search, role: .search) {
                 SearchView(searchText: $searchText)
                     .tint(.primary)
             }
@@ -129,37 +138,22 @@ struct ContentView: View {
         // iPhone Duo) a top tab bar that can expand into a sidebar.
         .tabViewStyle(.sidebarAdaptable)
         .tabViewSearchActivation(.searchTabSelection)
-        // Orange is the tab bar's selection color. Each tab's content is tinted
-        // primary instead, because that's what its navigation chrome follows:
-        // toolbar buttons, and the buttons of any alert shown inside it. Alerts
-        // read the tint at their navigation stack, not where they're declared,
-        // so this is the only level a neutral Cancel can be set from — and it
-        // matches iOS's monochrome Liquid Glass bars. Content that should be
-        // orange (links, toggles) is tinted where it's drawn.
-        .tint(.orange)
-        .preferredColorScheme(appearance.colorScheme)
-        // Measured on a background that ignores the safe area, so it's the
-        // whole window and the keyboard rising shouldn't change the answer.
-        .background {
-            Color.clear
-                .ignoresSafeArea()
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { newSize in
-                    // A window that only got shorter at the same width is the
-                    // keyboard, not a new window shape — on a phone it would
-                    // push the proportions past the Duo threshold and flip the
-                    // thumbnails to the other side while a filter is typed. A
-                    // real change of shape (rotating, folding) changes the width.
-                    let isKeyboardResize = newSize.width == windowSize.width
-                        && newSize.height < windowSize.height
-                        && windowSize != .zero
-                    Logger.layout.debug("Window \(windowSize.debugDescription, privacy: .public) -> \(newSize.debugDescription, privacy: .public)\(isKeyboardResize ? " (keyboard, ignored)" : "", privacy: .public)")
-                    if !isKeyboardResize { windowSize = newSize }
-                }
-        }
-        // Chosen at the root, as split view columns take their environment from
-        // above the split view rather than from their stacks.
-        .environment(\.storyRowLayout, thumbnailPosition.storyRowLayout(windowSize: windowSize))
-        .environment(\.showsSettingsTab, showsSettingsTab)
+        // The theme's accent is the tab bar's selection color. Each tab's
+        // content is tinted primary instead, because that's what its
+        // navigation chrome follows: toolbar buttons, and the buttons of any
+        // alert shown inside it. Alerts read the tint at their navigation
+        // stack, not where they're declared, so this is the only level a
+        // neutral Cancel can be set from — and it matches iOS's monochrome
+        // Liquid Glass bars. Content that should take the accent (links,
+        // toggles) is tinted where it's drawn.
+        .themeTint()
+        .preferredColorScheme(appTheme.theme.colorScheme)
+        .environment(\.theme, appTheme.theme)
+        // Read once here rather than in every story row, and applied at the
+        // root, as split view columns take their environment from above the
+        // split view rather than from their stacks.
+        .environment(\.thumbnailPosition, thumbnailPosition)
+        .environment(\.thumbnailSize, thumbnailSize)
         .environment(\.hackerNews, api)
         .environment(session)
         .environment(interactionStore)
@@ -167,6 +161,22 @@ struct ContentView: View {
         .environment(recentlyViewedStore)
         .environment(collectionsStore)
         .environment(blockedUsersStore)
+        .environment(linkRouter)
+        // `huck://` links. Any that isn't a Hacker News page is ignored, as
+        // there's nothing in Huck to show for it.
+        .onOpenURL { url in
+            linkRouter.open(url)
+        }
+        // A link from outside opens in the Feed tab's navigation, which takes
+        // it from the router.
+        .onChange(of: linkRouter.pending) { _, pending in
+            if pending != nil { selectedTab = .feed }
+        }
+        // The Debug tab going away once it's switched off leaves the reader
+        // on the feed.
+        .onChange(of: showsDebugTab) { _, shows in
+            if !shows, selectedTab == .debug { selectedTab = .feed }
+        }
         // Launch.
         .task {
             await interactionSync.refresh()
@@ -174,7 +184,7 @@ struct ContentView: View {
         // Warm the main feeds, so the first visit to each is already
         // populated instead of loading on appear.
         .task(priority: .medium) {
-            await api.warmLaunchFeeds()
+            await api.warmLaunchFeeds(includingThumbnails: thumbnailSize != .hidden)
         }
         // Collections changed on the user's other devices, for the app's lifetime.
         .task {
@@ -187,12 +197,14 @@ struct ContentView: View {
         // Returning to the foreground, where the drift most likely happened —
         // the user may have been on the HN site in between. Re-derive the session
         // first, since the auth cookie may have expired or changed while away.
+        // Collections re-merge too, in case iCloud changed them while suspended.
         // `onChange` doesn't fire for the initial phase, so this doesn't double
-        // up with `.task`.
+        // up with `.task` or the stores' launch work.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             session.refresh()
             Task { await interactionSync.refresh() }
+            collectionsStore.syncWithCloud()
         }
         // The single reaction to the account changing, however it changed — the
         // gate's login sheet, the Account tab, an expiry noticed on foreground.
@@ -210,4 +222,13 @@ struct ContentView: View {
 
 #Preview {
     ContentView(api: HackerNewsAPI.live)
+}
+
+/// The app's tabs. Stored by name in scene storage, so don't rename them.
+enum AppTab: String {
+    case feed
+    case account
+    case settings
+    case debug
+    case search
 }
