@@ -48,6 +48,23 @@ struct ContentView: View {
     /// was left.
     @SceneStorage("selectedTab") private var selectedTab = AppTab.feed
 
+    /// Taps on each tab's item made while it was already selected, handed to
+    /// the tab as `tabReselections`.
+    @State private var reselections: [AppTab: Int] = [:]
+
+    /// The tab view's selection. The tab view sets it again when the selected
+    /// tab's item is tapped, which is how a re-tap is told from a switch.
+    private var tabSelection: Binding<AppTab> {
+        Binding {
+            selectedTab
+        } set: { tab in
+            if tab == selectedTab {
+                reselections[tab, default: 0] += 1
+            }
+            selectedTab = tab
+        }
+    }
+
     /// Links opened from outside the app, which the Feed tab opens.
     @State private var linkRouter = LinkRouter.shared
 
@@ -83,14 +100,19 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: tabSelection) {
+            // These two are split views, which the system doesn't take back
+            // to their first page on a re-tap, as it does a navigation stack.
+            // They're told of the re-tap and do it themselves.
             Tab("Feed", systemImage: "newspaper.fill", value: .feed) {
                 FeedView()
                     .tint(.primary)
+                    .environment(\.tabReselections, reselections[.feed, default: 0])
             }
             Tab("Account", systemImage: "person.circle", value: .account) {
                 AccountView()
                     .tint(.primary)
+                    .environment(\.tabReselections, reselections[.account, default: 0])
             }
             Tab("Settings", systemImage: "gearshape", value: .settings) {
                 SettingsView()

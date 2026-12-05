@@ -25,6 +25,7 @@ struct StoryFeedView: View {
 
     @Environment(\.composeNewPost) private var composeNewPost
     @Environment(\.openThread) private var openThread
+    @Environment(\.markTabReselectStop) private var markTabReselectStop
 
     /// The filters turned on from the options menu, shared by every feed.
     @AppStorage(FeedSettings.filtersKey) private var filters = FeedFilters()
@@ -76,6 +77,10 @@ struct StoryFeedView: View {
         }
         .listStyle(.plain)
         .themedScreenBackground()
+        // Re-taps of the tab come back to this feed, never past it, and then
+        // scroll it to its first story.
+        .scrollsToTopOnRequest(feed.visibleStories.first?.id)
+        .onAppear { markTabReselectStop(depth: path.count) }
         // The reader's filters have hidden everything loaded. Said plainly, with
         // the way back, rather than left as a blank screen.
         .overlay {

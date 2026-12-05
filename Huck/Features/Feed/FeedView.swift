@@ -20,6 +20,7 @@ struct FeedView: View {
                     Group {
                         Section(header: Text("Feeds")) {
                             TopStoriesRow()
+                                .id(Self.topRowID)
                         }
                         .headerProminence(.increased)
                         // The other front-page rankings, in their own group as plain
@@ -42,6 +43,7 @@ struct FeedView: View {
                 }
                 .themedScreenBackground(grouped: true)
                 .sidebarColumnBackground()
+                .scrollsToTopOnRequest(Self.topRowID)
             }
             .navigationTitle("Hacker News")
             .toolbar {
@@ -58,6 +60,9 @@ struct FeedView: View {
         }
         .storyActionsEnabled()
     }
+
+    /// The home screen's first row, which a re-tap of the tab scrolls back to.
+    private static let topRowID = "topStories"
 }
 
 /// A link to one of the front-page feeds. In a split view's sidebar it's a

@@ -29,6 +29,31 @@ extension EnvironmentValues {
     /// can adjust anything styled for the cards. Set only on the column's root:
     /// pages pushed above it don't inherit it.
     @Entry var isSidebarColumnRoot = false
+
+    /// How many times the tab's own tab-bar item has been tapped while the tab
+    /// was already showing. Set per tab by `ContentView`; a change is the
+    /// signal, the count itself means nothing.
+    @Entry var tabReselections = 0
+
+    /// How many times the leading column's page has been asked to scroll back
+    /// to its top, by a re-tap of its tab. Set by `ThreadSplitNavigation`; read
+    /// through `scrollsToTopOnRequest(_:)`.
+    @Entry var scrollToTopRequests = 0
+
+    /// Marks the page as where re-taps of its tab stop going back. Set by
+    /// `ThreadSplitNavigation`; does nothing elsewhere.
+    @Entry var markTabReselectStop = TabReselectStopAction { _ in }
+}
+
+/// Marks a page in a split view's leading column — a story feed — as where
+/// re-taps of the tab stop going back, so they never leave it for the tab's
+/// first page. Called with the page's depth on the stack as it appears.
+struct TabReselectStopAction {
+    fileprivate let handler: (Int) -> Void
+
+    func callAsFunction(depth: Int) {
+        handler(depth)
+    }
 }
 
 /// A tab's navigation, adapting to the width it's given.
@@ -82,11 +107,21 @@ struct ThreadSplitNavigation<Root: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     /// The leading column's width range, in points. The minimum is the
-    /// narrowest current iPhone, so its rows never get more cramped than on a
-    /// phone; the maximum keeps the detail column the larger of the two.
-    private static var minimumLeadingWidth: CGFloat { 362 }
+    /// narrowest iPhone layout, so its rows never get more cramped than on a
+    /// phone; the maximum, half the window, keeps the detail column at least
+    /// as wide as the list.
+    private static var minimumLeadingWidth: CGFloat { 320 }
     private static var idealLeadingWidth: CGFloat { 400 }
-    private static var maximumLeadingWidth: CGFloat { 800 }
+
+    /// The split view's width, for the leading column's maximum.
+    @State private var splitWidth: CGFloat = 0
+
+    /// Half the window, though never below the minimum. Until the window's
+    /// been measured, the ideal width.
+    private var maximumLeadingWidth: CGFloat {
+        guard splitWidth > 0 else { return Self.idealLeadingWidth }
+        return max(Self.minimumLeadingWidth, splitWidth / 2)
+    }
 
     /// The thread at the root of the detail column, if one's been opened.
     @State private var selectedThread: ItemNavigation?
@@ -96,6 +131,13 @@ struct ThreadSplitNavigation<Root: View>: View {
     /// is open, the leading one after Back. The split view sets it back to
     /// `.sidebar` itself when the thread is popped.
     @State private var preferredCompactColumn = NavigationSplitViewColumn.sidebar
+
+    @Environment(\.tabReselections) private var tabReselections
+    /// Passed to the leading column's pages, which scroll to their top when it
+    /// changes.
+    @State private var scrollToTopRequests = 0
+    /// The depth on `path` of the page re-taps stop at, if one's open.
+    @State private var reselectStop: Int?
 
     // Pages pushed within a split view's columns take their environment from
     // the split view, not from modifiers around the column's stack. So the
@@ -114,8 +156,8 @@ struct ThreadSplitNavigation<Root: View>: View {
             // still narrow it where the window can't fit both columns.
             .navigationSplitViewColumnWidth(
                 min: Self.minimumLeadingWidth,
-                ideal: Self.idealLeadingWidth,
-                max: Self.maximumLeadingWidth
+                ideal: min(Self.idealLeadingWidth, maximumLeadingWidth),
+                max: maximumLeadingWidth
             )
         } detail: {
             NavigationStack(path: $detailPath) {
@@ -140,6 +182,7 @@ struct ThreadSplitNavigation<Root: View>: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { splitWidth = $0 }
         // Over both columns, so a thread's composer centers over the keyboard
         // — which spans the window — rather than over the thread's column.
         .hostsCommentComposer()
@@ -149,13 +192,51 @@ struct ThreadSplitNavigation<Root: View>: View {
         .environment(\.openThread, OpenThreadAction { thread, _ in
             open(thread)
         })
+        // Out here, like the actions above, to reach pages pushed in the
+        // leading column. The detail column's pages are given their own.
+        .environment(\.scrollToTopRequests, scrollToTopRequests)
+        .environment(\.markTabReselectStop, TabReselectStopAction { depth in
+            reselectStop = depth
+        })
         .task { restore() }
-        .onChange(of: path) { savedPath = Self.encoded(path) }
+        .onChange(of: path) {
+            savedPath = Self.encoded(path)
+            // Backed out past it, so it no longer stops anything.
+            if let reselectStop, path.count < reselectStop {
+                self.reselectStop = nil
+            }
+        }
         .onChange(of: selectedThread) { savedThread = selectedThread.flatMap { try? JSONEncoder().encode($0) } }
         .onChange(of: linkRouter?.pending, initial: true) {
             guard opensRoutedLinks, let link = linkRouter?.pending else { return }
             linkRouter?.pending = nil
             open(link)
+        }
+        .onChange(of: tabReselections) { returnToStart() }
+    }
+
+    /// Answers a tap on the tab's own tab-bar item, going back a step at a
+    /// time: first out of the thread, then back down the leading column to
+    /// the story feed — or the tab's first page, without one — then up to the
+    /// top of that page. Further taps do nothing. The system does none of this
+    /// for a tab whose root is a split view rather than a navigation stack.
+    ///
+    /// Beside a detail column, the thread open there stays, as the detail
+    /// column's root; only the pages pushed above it go.
+    private func returnToStart() {
+        // Collapsed, the thread sits over the list as the detail column; the
+        // split view sets this back to `.sidebar` itself when it's popped.
+        let isThreadOverList = horizontalSizeClass == .compact && preferredCompactColumn == .detail
+        if isThreadOverList || !detailPath.isEmpty {
+            detailPath = NavigationPath()
+            preferredCompactColumn = .sidebar
+            return
+        }
+        let stop = min(reselectStop ?? 0, path.count)
+        if path.count > stop {
+            path.removeLast(path.count - stop)
+        } else {
+            scrollToTopRequests += 1
         }
     }
 
@@ -196,6 +277,29 @@ extension View {
     func sidebarColumnBackground() -> some View {
         modifier(SidebarColumnBackgroundModifier())
     }
+
+    /// Scrolls this list back to the row identified by `topID` when its tab is
+    /// tapped again with the list showing. By row rather than by offset, as a
+    /// `List` doesn't follow a `ScrollPosition`; a `ScrollView` page that keeps
+    /// a `ScrollPosition` of its own reads `scrollToTopRequests` itself.
+    func scrollsToTopOnRequest(_ topID: (some Hashable)?) -> some View {
+        modifier(ScrollToTopModifier(topID: topID))
+    }
+}
+
+private struct ScrollToTopModifier<ID: Hashable>: ViewModifier {
+    let topID: ID?
+    @Environment(\.scrollToTopRequests) private var scrollToTopRequests
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content
+                .onChange(of: scrollToTopRequests) {
+                    guard let topID else { return }
+                    withAnimation { proxy.scrollTo(topID, anchor: .top) }
+                }
+        }
+    }
 }
 
 private struct SidebarColumnBackgroundModifier: ViewModifier {
@@ -218,6 +322,9 @@ private extension View {
     /// from it.
     func detailColumnActions(path: Binding<NavigationPath>) -> some View {
         inAppBrowser(path: path)
+            // Re-taps of the tab scroll only the leading column.
+            .environment(\.scrollToTopRequests, 0)
+            .environment(\.markTabReselectStop, TabReselectStopAction { _ in })
             .environment(\.openThread, OpenThreadAction { thread, path in
                 path.wrappedValue.append(thread)
             })

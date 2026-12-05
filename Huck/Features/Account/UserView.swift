@@ -96,6 +96,8 @@ struct UserView: View {
     // scroll, from inside the scroll view's own layout pass.
 
     @State private var scrollPosition = ScrollPosition()
+    /// Changes when the tab is tapped again while on this page.
+    @Environment(\.scrollToTopRequests) private var scrollToTopRequests
     /// The profile header's height, which is where the tab bar rests.
     @State private var headerHeight: CGFloat = 0
     /// The tab bar's top in the scroll content's coordinate space.
@@ -199,6 +201,12 @@ struct UserView: View {
         .scrollPosition($scrollPosition)
         .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
             visibleHeight = height
+        }
+        // A re-tap of the tab while on this page. Read here rather than
+        // through `scrollsToTopOnRequest(_:)`, which is for lists; this
+        // scroll view already follows a scroll position.
+        .onChange(of: scrollToTopRequests) {
+            withAnimation { scrollPosition.scrollTo(edge: .top) }
         }
         .refreshable { await refresh(currentTab) }
         .statusBanner($banner)
@@ -543,46 +551,83 @@ extension UserView {
     /// side by side; other users see only Favorites (their likes are private),
     /// spanning the full width. Both need an account to resolve against, so
     /// signed out they give way to the action that gets you one.
+    ///
+    /// Where a title wouldn't fit on one line beside its icon — a narrow split
+    /// view column — every card puts its title under its icon instead, so the
+    /// pair stays matched.
     var profileActionButtons: some View {
-        HStack(spacing: 12) {
-            if let username {
-                if isCurrentUser {
-                    profileActionButton("Likes", systemImage: "arrow.up", iconColor: .orange) {
-                        path.append(ItemNavigation.liked)
-                    }
-                }
-                profileActionButton("Favorites", systemImage: "heart", iconColor: .red) {
-                    path.append(ItemNavigation.favorites(user: username))
-                }
-            } else if let onSignIn {
-                profileActionButton("Sign In", systemImage: "person.crop.circle", iconColor: .orange, action: onSignIn)
-            }
+        ViewThatFits(in: .horizontal) {
+            profileActionRow(isStacked: false)
+            profileActionRow(isStacked: true)
         }
         .padding(.top, 8)
     }
 
+    private func profileActionRow(isStacked: Bool) -> some View {
+        EqualWidthHStack(spacing: 12) {
+            if let username {
+                if isCurrentUser {
+                    profileActionButton("Likes", systemImage: "arrow.up", iconColor: .orange, isStacked: isStacked) {
+                        path.append(ItemNavigation.liked)
+                    }
+                }
+                profileActionButton("Favorites", systemImage: "heart", iconColor: .red, isStacked: isStacked) {
+                    path.append(ItemNavigation.favorites(user: username))
+                }
+            } else if let onSignIn {
+                profileActionButton(
+                    "Sign In",
+                    systemImage: "person.crop.circle",
+                    iconColor: .orange,
+                    isStacked: isStacked,
+                    action: onSignIn
+                )
+            }
+        }
+    }
+
     /// A neutral (system-background) card button: a colored leading icon, the
-    /// left-aligned title, and a trailing chevron.
+    /// left-aligned title, and a trailing chevron — or, stacked, the title
+    /// under the icon, both left-aligned, without the chevron.
     private func profileActionButton(
         _ title: LocalizedStringKey,
         systemImage: String,
         iconColor: Color,
+        isStacked: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .foregroundStyle(iconColor)
-                Text(title)
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            Group {
+                if isStacked {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Image(systemName: systemImage)
+                            .foregroundStyle(iconColor)
+                        Text(title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(spacing: 8) {
+                        Image(systemName: systemImage)
+                            .foregroundStyle(iconColor)
+                        // One line, so `ViewThatFits` measures the title
+                        // unwrapped and stacks the cards rather than wrap it.
+                        Text(title)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Up to the row's height, which is the tallest card's.
+            .frame(maxHeight: .infinity)
             .background(cardBackgroundColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -777,6 +822,48 @@ struct BioSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// Lays out its subviews side by side at one shared width — an even share of
+/// the space it's given. Asked for its ideal width, as `ViewThatFits` does, it
+/// answers with room for every subview at the widest one's ideal width, so a
+/// layout only fits when each of its even shares does.
+private struct EqualWidthHStack: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width = proposal.width ?? idealWidth(of: subviews)
+        let columnWidth = columnWidth(in: width, count: subviews.count)
+        let height = subviews
+            .map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }
+            .max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let columnWidth = columnWidth(in: bounds.width, count: subviews.count)
+        // Every card takes the row's full height, so a pair stays matched.
+        let columnProposal = ProposedViewSize(width: columnWidth, height: bounds.height)
+        var x = bounds.minX
+        for subview in subviews {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: columnProposal)
+            x += columnWidth + spacing
+        }
+    }
+
+    private func idealWidth(of subviews: Subviews) -> CGFloat {
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        return widest * CGFloat(subviews.count) + totalSpacing(count: subviews.count)
+    }
+
+    private func columnWidth(in width: CGFloat, count: Int) -> CGFloat {
+        max(0, (width - totalSpacing(count: count)) / CGFloat(count))
+    }
+
+    private func totalSpacing(count: Int) -> CGFloat {
+        spacing * CGFloat(max(0, count - 1))
     }
 }
 
