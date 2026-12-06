@@ -38,6 +38,11 @@ struct ContentView: View {
     /// leave their posts out, and by Settings, where they're unblocked.
     @State private var blockedUsersStore = BlockedUsersStore()
 
+    /// The comments the reader has posted from the app, held until the APIs
+    /// have them — observed by the thread and the profile, which show them
+    /// in the meantime.
+    @State private var postedCommentStore: PostedCommentStore
+
     /// The query driving the search tab. Held here, at the tab view, so the
     /// search tab can adopt the system's separated search-button appearance.
     @State private var searchText = ""
@@ -97,6 +102,7 @@ struct ContentView: View {
         _interactionSync = State(initialValue: InteractionSync(store: interactionStore, session: session))
         _recentlyViewedStore = State(initialValue: RecentlyViewedStore(session: session))
         _collectionsStore = State(initialValue: CollectionsStore())
+        _postedCommentStore = State(initialValue: PostedCommentStore(api: api))
     }
 
     var body: some View {
@@ -161,6 +167,7 @@ struct ContentView: View {
         .environment(recentlyViewedStore)
         .environment(collectionsStore)
         .environment(blockedUsersStore)
+        .environment(postedCommentStore)
         .environment(linkRouter)
         // `huck://` links. Any that isn't a Hacker News page is ignored, as
         // there's nothing in Huck to show for it.

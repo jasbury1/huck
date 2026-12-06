@@ -43,24 +43,25 @@ class Comment {
         timestamp = Date(timeIntervalSince1970: TimeInterval(item.createdAtI))
     }
 
-    /// Builds a comment the reader has just posted, so the thread can show it
-    /// straight away instead of after a round trip.
+    /// Builds a comment the reader has posted, so the thread can show it
+    /// before the APIs have it.
     ///
-    /// It arrives with no `itemID`: Hacker News' comment form never reports the
-    /// id it assigned, so that's recovered in the background and set afterwards.
-    /// Until then the comment is real and posted but not yet addressable, which
-    /// `isPending` reports. The stand-in `id` is negative so it can never
-    /// collide with a real item id.
-    init(posted text: String, author: String, nestingLevel: Int) {
-        id = Int.random(in: Int.min..<0)
-        itemID = nil
+    /// Its `id` is the posted comment's negative stand-in, which can never
+    /// collide with a real item id. Its `itemID` may not be known yet: Hacker
+    /// News' comment form never reports the id it assigned, so that's
+    /// recovered in the background and set afterwards (see
+    /// `PostedCommentStore`). Until then the comment is real and posted but
+    /// not yet addressable, which `isPending` reports.
+    init(posted: PostedComment, nestingLevel: Int) {
+        id = posted.id
+        itemID = posted.itemID
         self.nestingLevel = nestingLevel
-        self.text = text
+        text = posted.text
         points = 1
-        self.author = author
+        author = posted.author
         parent = nil
         children = []
-        timestamp = .now
+        timestamp = posted.timestamp
     }
 
     /// Whether this comment is posted but not yet addressable, because its

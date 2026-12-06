@@ -197,9 +197,17 @@ private struct CommentCellGallery: View {
     /// Builds a comment at a given depth. A `published` comment gets an
     /// `itemID`, which is what gives its menu the Copy Link row.
     private func comment(_ text: String, by author: String, level: Int, published: Bool = true) -> Comment {
-        let comment = Comment(posted: text, author: author, nestingLevel: level)
-        if published { comment.itemID = Int.random(in: 1...99_999_999) }
-        return comment
+        let posted = PostedComment(
+            id: Int.random(in: Int.min..<0),
+            itemID: published ? Int.random(in: 1...99_999_999) : nil,
+            author: author,
+            text: text,
+            storyID: 0,
+            parentID: 0,
+            storyTitle: nil,
+            timestamp: .now
+        )
+        return Comment(posted: posted, nestingLevel: level)
     }
 
     var body: some View {

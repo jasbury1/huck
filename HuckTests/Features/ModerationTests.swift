@@ -55,7 +55,9 @@ struct ModerationTests {
 
     private func thread(_ comments: [(author: String, level: Int)]) -> CommentFetcher {
         let fetcher = CommentFetcher(id: 1)
-        fetcher.comments = comments.map { Comment(posted: "text", author: $0.author, nestingLevel: $0.level) }
+        fetcher.comments = comments.enumerated().map { index, comment in
+            Comment.loaded(id: index + 1, by: comment.author, level: comment.level)
+        }
         return fetcher
     }
 

@@ -30,9 +30,12 @@ struct StoryTextView: View {
     /// login sheet the story actions use.
     @Environment(\.requireLogin) private var requireLogin
 
-    /// Names the author of a comment posted from here, so it can be shown in
-    /// the thread before the APIs have caught up.
+    /// Names the author of a comment posted from here.
     @Environment(UserSession.self) private var session
+
+    /// The comments the reader has posted, which the thread shows until the
+    /// APIs have caught up with them.
+    @Environment(PostedCommentStore.self) private var postedComments
 
     /// The users the reader has blocked, whose comments the thread leaves out.
     @Environment(BlockedUsersStore.self) private var blockedUsers
@@ -163,7 +166,7 @@ struct StoryTextView: View {
         // Pull-to-refresh re-reads the thread and the story itself (its score
         // and comment count) past the caches, which would otherwise serve
         // back what's already on screen.
-        .refreshable { await refresh() }
+        .refreshableToCompletion { await refresh() }
         .statusBanner($banner)
         // With nothing of the story to show, the failure takes the whole page.
         .overlay { failureOverlay }
@@ -184,6 +187,11 @@ struct StoryTextView: View {
         // only just have arrived. Retry on every snapshot until it has.
         .onChange(of: commentFetcher.comments.count) {
             scrollToPendingTarget(using: scrollProxy)
+        }
+        // The reader's own comments, from the moment they're posted until the
+        // thread's loads include them.
+        .onChange(of: postedComments.comments(inStory: storyId), initial: true) { _, posted in
+            commentFetcher.postedComments = posted
         }
         // Blocking someone from a comment's menu takes their comments out
         // straight away, as unblocking them in Settings brings them back.
@@ -282,13 +290,12 @@ extension StoryTextView {
         // Hacker News treats a top-level comment and a reply as the
         // same thing posted against a different parent: the story
         // itself, or the comment being answered.
-        // Replying to a comment the reader posted in this same sitting
-        // is the one thing that needs its Hacker News id, so this is
-        // where that lookup happens — and the only place it happens.
-        // Throwing keeps the draft, so "try again" is real advice.
+        // A comment the reader posted moments ago may still be having its
+        // Hacker News id looked up. Throwing keeps the draft, so "try
+        // again" is real advice.
         let parentId: Int
         if let parent {
-            guard let resolved = await commentFetcher.resolveItemID(for: parent, using: api) else {
+            guard let resolved = await itemID(of: parent) else {
                 throw APIError.unknownReplyTarget
             }
             parentId = resolved
@@ -300,15 +307,20 @@ extension StoryTextView {
             storyId: storyId,
             text: text
         )
-        session.notePostedComment()
-        // Show it immediately rather than re-reading the whole thread,
-        // and scroll to it — a reply lands at the end of its parent's
-        // replies, which is often off screen.
-        let posted = commentFetcher.insertPostedComment(
+        // Recorded rather than re-reading the thread: the store hands it to
+        // the thread, which shows it at once where the server will put it,
+        // and to the profile. Then scroll to it — a reply lands at the end of
+        // its parent's replies, which is often off screen, or folded away.
+        let posted = postedComments.record(
             text: text,
             author: session.username ?? "",
-            replyingTo: parent
+            storyID: storyId,
+            parentID: parentId,
+            storyTitle: storyData.title
         )
+        if let parent {
+            commentFetcher.expand(parent)
+        }
         scroll(to: posted.id, using: scrollProxy)
     }
 
@@ -422,16 +434,25 @@ extension StoryTextView {
     // MARK: - Deleting
 
     /// Deletes one of the reader's comments, then takes it out of the thread.
-    /// A comment posted in this sitting has no Hacker News id yet, so it's
-    /// looked up first — deleting a comment just written is the common case.
+    /// Deleting a comment just written is the common case, so its id may
+    /// still need looking up first.
     private func delete(_ comment: Comment) async throws {
         // Not found yet means the mirror hasn't caught up; "try again in a
         // moment" is the right advice for that too.
-        guard let itemID = await commentFetcher.resolveItemID(for: comment, using: api) else {
+        guard let itemID = await itemID(of: comment) else {
             throw APIError.deleteFailed
         }
         try await api.deleteComment(id: itemID, storyId: storyId)
+        postedComments.forget(itemID)
         commentFetcher.removeDeletedComment(comment)
+    }
+
+    /// A comment's Hacker News id, looked up first if it's one the reader
+    /// has just posted and it isn't known yet. `nil` if that couldn't be
+    /// confirmed.
+    private func itemID(of comment: Comment) async -> Int? {
+        if let itemID = comment.itemID { return itemID }
+        return await postedComments.itemID(for: comment.id)
     }
 
     // MARK: - Scrolling
@@ -613,4 +634,5 @@ extension StoryTextView {
         .environment(InteractionStore(session: session))
         .environment(BlockedUsersStore())
         .environment(RecentlyViewedStore(session: session))
+        .environment(PostedCommentStore())
 }
