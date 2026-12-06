@@ -74,8 +74,10 @@ struct UserCommentRow: View {
                 optionsMenu
             }
         }
+        // Heavier below: the text's last line sits tighter to the edge than
+        // the story link does to the top, so equal padding looks cramped below.
         .padding(.top, 8)
-        .padding(.bottom, 8)
+        .padding(.bottom, 12)
         .padding(.horizontal, 16)
         // The whole row is the comment, so tapping anywhere on it opens the
         // thread — not just the story link above. The author's name and the

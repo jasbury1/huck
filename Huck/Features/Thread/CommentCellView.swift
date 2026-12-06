@@ -122,8 +122,8 @@ struct CommentCellView: View {
                     optionsMenu
                 }
             }
-            // Padding lives inside the text column so the rails stay full-height.
-            .padding(.top, 8)
+            // No top padding: the header's tap targets are taller than the
+            // name, and the space they leave above it is padding enough.
         }
         // A collapsed row is a summary and offers no options; an empty menu
         // leaves the touch and hold to the row's tap, which expands it.
