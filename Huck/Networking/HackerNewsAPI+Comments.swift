@@ -70,7 +70,7 @@ extension HackerNewsAPI {
     /// deleted a comment — or the reader has asked for it, by pulling to refresh.
     func invalidateThread(for id: Int) async {
         await commentCache.invalidate(id)
-        await storyCache.invalidate(id)
+        await storyCache.invalidate([id])
     }
 
     ///

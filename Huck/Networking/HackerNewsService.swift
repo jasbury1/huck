@@ -42,6 +42,8 @@ protocol HackerNewsService: Sendable {
     func getStory(id: Int) async throws -> StoryDetails
     /// Warms the story cache ahead of display.
     func prefetchStories(ids: [Int]) async
+    /// Drops stories from the cache, so their next reads fetch them fresh.
+    func invalidateStories(ids: [Int]) async
     /// The titles of the given stories, keyed by id.
     func storyTitles(ids: [Int]) async -> [Int: String]
     /// Warms thumbnails for the given stories ahead of display.

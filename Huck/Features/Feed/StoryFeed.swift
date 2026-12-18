@@ -150,15 +150,27 @@ final class StoryFeed {
     /// id so stories still on screen don't flash placeholders. For sources that
     /// are re-read rather than re-fetched — collections, hidden stories — and
     /// for retrying a feed whose first page failed.
+    ///
+    /// Reused stories re-read their details through the story cache, so ones
+    /// held past its time-to-live pick up current numbers without a request
+    /// for the rest.
     func reload(using api: any HackerNewsService) async {
-        try? await refresh(using: api)
+        try? await rebuild(refetchingStories: false, using: api)
     }
 
     /// Pull-to-refresh: rebuilds the feed from its first page. If that fails,
     /// what's on screen stays — a dropped connection shouldn't wipe it — and
     /// the error is thrown for the caller to report. With nothing on screen,
     /// the failure is also kept in `loadError`, as the page's own.
+    ///
+    /// A pull asks for current numbers, so unlike `reload(using:)` the stories
+    /// already loaded are fetched again past the cache — only those, as rows
+    /// still to appear read fresh enough from it when they do.
     func refresh(using api: any HackerNewsService) async throws {
+        try await rebuild(refetchingStories: true, using: api)
+    }
+
+    private func rebuild(refetchingStories: Bool, using api: any HackerNewsService) async throws {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -166,7 +178,12 @@ final class StoryFeed {
         do {
             let result = try await loadPage(api, 0)
             loadError = nil
+            if refetchingStories {
+                await api.invalidateStories(ids: stories.filter(\.hasContent).map(\.id))
+            }
             let newStories = models(for: result.ids)
+            // Reused rows would otherwise keep the details they first loaded.
+            for story in newStories { story.markStale() }
             await prepareFirstScreen(of: newStories, using: api)
             stories = newStories
             hasMore = result.hasMore

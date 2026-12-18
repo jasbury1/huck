@@ -182,6 +182,12 @@ final class HackerNewsAPI: HackerNewsService {
         await storyCache.prefetch(ids: ids)
     }
 
+    /// Drops the given stories from the cache, so their next reads fetch
+    /// current scores and comment counts — for pull-to-refresh.
+    func invalidateStories(ids: [Int]) async {
+        await storyCache.invalidate(ids)
+    }
+
     /// The titles of the given stories, keyed by id. Missing stories are
     /// fetched first through the cache's bounded prefetch, so a feed the
     /// launch warm-up has already covered costs no requests at all.

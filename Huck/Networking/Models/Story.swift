@@ -68,9 +68,9 @@ enum ThumbnailType {
 
 /// An immutable, write-once snapshot of a story's server-fetched content.
 ///
-/// A `StoryModel` is populated exactly once by `fetchData()` and never mutated
-/// afterward, so the same story shown by multiple instances (feed row, comments
-/// view, profile) always reads identically. All *mutable*, user-derived state —
+/// A `StoryModel` is populated by `fetchData()` from the server alone — re-read,
+/// when it's gone stale, but never edited in place — so the same story shown by
+/// multiple instances (feed row, comments view, profile) reads identically. All *mutable*, user-derived state —
 /// upvotes and their optimistic effect on the score, saves, hides — lives in
 /// `InteractionStore`, keyed by story id, rather than on these per-view instances.
 ///
@@ -122,6 +122,11 @@ class StoryModel: Equatable, Identifiable {
     /// The thumbnail is tracked by `thumbnailStatus` leaving `.loading`.
     private var isLoaded = false
 
+    /// Whether the details on screen are known to be out of date, so the next
+    /// `fetchData()` re-reads them. They stay up meanwhile, and stay up for
+    /// good if the re-read fails. Set by `markStale()`.
+    private var needsReload = false
+
     /// Why the story couldn't be loaded, if the last attempt failed; cleared by
     /// one that succeeds. `APIError.notFound` means there's nothing to load:
     /// the story was deleted or killed (see `isUnavailable`).
@@ -158,9 +163,10 @@ class StoryModel: Equatable, Identifiable {
     func fetchData(using api: any HackerNewsService, loadsThumbnail: Bool = true) async {
         // Already populated (e.g. a recycled row) — the existing values stay
         // on screen with no placeholder flash.
-        if !isLoaded {
+        if !isLoaded || needsReload {
             guard await fetchDetails(using: api) else { return }
             isLoaded = true
+            needsReload = false
         }
         if loadsThumbnail, case .loading = thumbnailStatus {
             await fetchThumbnail(using: api)
@@ -174,8 +180,9 @@ class StoryModel: Equatable, Identifiable {
             story = try await api.getStory(id: id)
         } catch {
             // A cancelled load (a row scrolled away) isn't a failure; the next
-            // appearance simply tries again.
-            if !error.isCancellation { loadError = error }
+            // appearance simply tries again. Nor is a failed re-read: the
+            // details from before are still there and still good.
+            if !error.isCancellation, !isLoaded { loadError = error }
             return false
         }
         // Only when there was one: writing an observed property, even with
@@ -195,21 +202,21 @@ class StoryModel: Equatable, Identifiable {
         return true
     }
 
-    /// Re-reads the story for pull-to-refresh, picking up a new score and
-    /// comment count. Call after `HackerNewsAPI.invalidateThread(for:)`, or the
-    /// cache just serves it back. The current values stay on screen until the
-    /// new ones arrive, and stay put if the fetch fails.
+    /// Marks the details as out of date, so the next `fetchData()` re-reads
+    /// them — for a feed that's been refreshed, whose rows are reused. The
+    /// re-read goes through the story cache, so it's free while that's fresh;
+    /// invalidate the cache first to force current numbers.
+    func markStale() {
+        if isLoaded { needsReload = true }
+    }
+
+    /// Re-reads the story now, picking up a new score and comment count. Call
+    /// after `HackerNewsAPI.invalidateThread(for:)`, or the cache just serves
+    /// it back. The current values stay on screen until the new ones arrive,
+    /// and stay put if the fetch fails.
     func reloadData(using api: any HackerNewsService) async {
-        let wasLoaded = isLoaded
-        isLoaded = false
+        markStale()
         await fetchData(using: api)
-        // A failed fetch returns before marking the story loaded, but the
-        // values from before are still there and still good, so the story
-        // isn't reported as failed either.
-        if wasLoaded {
-            isLoaded = true
-            loadError = nil
-        }
     }
 
     /// Resolves the cell's thumbnail from the shared cache. Text posts and

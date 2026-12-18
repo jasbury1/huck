@@ -51,7 +51,7 @@ extension Color {
         } else if isNewUser {
             .newUser
         } else {
-            .primary
+            .secondary
         }
     }
 }
@@ -69,10 +69,12 @@ struct CommentContent<Accessory: View>: View {
     let author: String
 
     /// Plain by default, since that's how a name reads everywhere except inside
-    /// a thread. A thread passes its own colouring — see
+    /// a thread — and secondary rather than primary, so the name steps back
+    /// from the text it introduces and each comment's start stands out from
+    /// the one before. A thread passes its own colouring — see
     /// `Color.commentAuthor(_:reader:storyAuthor:)`, which only it can compute,
     /// being the only place that knows whose story this is.
-    var authorColor: Color = .primary
+    var authorColor: Color = .secondary
 
     /// The comment's text, or `nil` for a collapsed thread row, which shows
     /// its header alone.
