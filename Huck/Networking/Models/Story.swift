@@ -66,21 +66,14 @@ enum ThumbnailType {
     case text
 }
 
-/// An immutable, write-once snapshot of a story's server-fetched content.
-///
-/// A `StoryModel` is populated exactly once by `fetchData()` and never mutated
-/// afterward, so the same story shown by multiple instances (feed row, comments
-/// view, profile) always reads identically. All *mutable*, user-derived state —
-/// upvotes and their optimistic effect on the score, saves, hides — lives in
-/// `InteractionStore`, keyed by story id, rather than on these per-view instances.
-///
-/// This is a deliberate design rule; see `docs/story-state-ownership.md`. The
-/// fetched properties are `private(set)` to enforce it: mutating one instance's
-/// content would silently desync the others (this is what caused the upvote score
-/// drift bug). If a field ever needs to change over time (e.g. a live-refreshing
-/// score), route it through an id-keyed store overlay — do not make it settable.
 /// A story's details, as the API layer returns them.
 nonisolated struct StoryDetails: Sendable {
+    /// How long a story's details are trusted before they're read again. Its
+    /// score and comment count move by the minute on the front page, so this
+    /// is short — but long enough that scrolling a feed and opening its
+    /// threads don't keep re-asking. `StoryCache` keeps stories for as long.
+    static let shelfLife: TimeInterval = 5 * 60
+
     let title: String
     let by: String
     let score: Int
@@ -93,10 +86,29 @@ nonisolated struct StoryDetails: Sendable {
     let pollOptionIDs: [Int]
     /// The whole thread's comment count, every nesting level included.
     let commentCount: Int
+    /// When Hacker News was read for these details — which, coming from a
+    /// cache, may be a while before they were asked for.
+    let fetchedAt: Date
+
+    /// Whether details fetched at `date` are still within their shelf life.
+    static func areCurrent(fetchedAt date: Date) -> Bool {
+        Date.now.timeIntervalSince(date) < shelfLife
+    }
 }
 
+/// A story as the app shows it: its details from Hacker News, and its thumbnail.
+///
+/// There's one instance per story, shared by every view showing it — a feed
+/// row, the thread, a profile — and reached through `model(for:)`. So when the
+/// thread re-reads a story that's gone stale, the row behind it in the feed is
+/// already showing the new numbers when the reader goes back.
+///
+/// Its content comes from the server alone: re-read when it goes stale, never
+/// edited in place, which is why the fetched properties are `private(set)`.
+/// Mutable, user-derived state — upvotes and their optimistic effect on the
+/// score, saves, hides — lives in `InteractionStore`, keyed by story id.
 @Observable
-class StoryModel: Equatable, Identifiable {
+final class StoryModel: Equatable, Identifiable {
     let id: Int
     private(set) var storyType: StoryType
     private(set) var title: String
@@ -115,12 +127,28 @@ class StoryModel: Equatable, Identifiable {
 
     var isPoll: Bool { !pollOptionIDs.isEmpty }
 
-    /// Whether `fetchData()` has populated this model's details. A
-    /// `StoryModel` instance is retained by its `StoryFeed` across cell
-    /// recycling, so this guard keeps a row that scrolls back into view from
-    /// re-fetching and, crucially, from briefly rendering as an empty placeholder.
-    /// The thumbnail is tracked by `thumbnailStatus` leaving `.loading`.
-    private var isLoaded = false
+    /// How current the details on screen are, which decides whether
+    /// `fetchData()` reads them again. No view draws from it, so it isn't
+    /// observed: re-reading a story mustn't redraw what didn't change.
+    private enum Freshness {
+        /// Nothing read yet; the model is a placeholder.
+        case unloaded
+        /// Read from details fetched at this time, current until their shelf
+        /// life runs out.
+        case fetched(at: Date)
+        /// Known to be out of date, whatever their age — see `markStale()`.
+        case stale
+    }
+
+    @ObservationIgnored private var freshness = Freshness.unloaded
+
+    /// Whether the details need reading — for the first time, or again.
+    private var needsDetails: Bool {
+        switch freshness {
+        case .unloaded, .stale: true
+        case let .fetched(date): !StoryDetails.areCurrent(fetchedAt: date)
+        }
+    }
 
     /// Why the story couldn't be loaded, if the last attempt failed; cleared by
     /// one that succeeds. `APIError.notFound` means there's nothing to load:
@@ -138,7 +166,34 @@ class StoryModel: Equatable, Identifiable {
         (loadError as? APIError) == .notFound
     }
 
-    init(id: Int) {
+    // MARK: - Shared instances
+
+    /// The live instance for each story, held weakly: a story stays here only
+    /// while some view or feed is using it.
+    private static var instances: [Int: WeakReference] = [:]
+
+    /// When `instances` is next swept of stories nothing uses any more.
+    /// Doubling it after each sweep keeps the sweeps' cost constant per
+    /// story added.
+    private static var sweepThreshold = 256
+
+    private struct WeakReference {
+        weak var model: StoryModel?
+    }
+
+    /// The story's shared instance, created on first use.
+    static func model(for id: Int) -> StoryModel {
+        if let model = instances[id]?.model { return model }
+        let model = StoryModel(id: id)
+        instances[id] = WeakReference(model: model)
+        if instances.count > sweepThreshold {
+            instances = instances.filter { $0.value.model != nil }
+            sweepThreshold = max(256, instances.count * 2)
+        }
+        return model
+    }
+
+    private init(id: Int) {
         self.id = id
         storyType = .unknown
         title = ""
@@ -151,65 +206,83 @@ class StoryModel: Equatable, Identifiable {
         text = nil
     }
 
-    /// Loads the story's details, then its thumbnail unless `loadsThumbnail`
-    /// is off — as it is while the reader has thumbnails hidden, so their
-    /// images aren't fetched for nothing. A later call that asks for the
-    /// thumbnail picks it up.
+    // MARK: - Loading
+
+    /// Loads the story's details if they're missing or stale, then its
+    /// thumbnail unless `loadsThumbnail` is off — as it is while the reader
+    /// has thumbnails hidden, so their images aren't fetched for nothing. A
+    /// later call that asks for the thumbnail picks it up.
+    ///
+    /// Cheap to call whenever the story comes into view: with current details
+    /// it returns at once, without a request or a suspension. Stale ones stay
+    /// on screen until the new ones replace them.
     func fetchData(using api: any HackerNewsService, loadsThumbnail: Bool = true) async {
-        // Already populated (e.g. a recycled row) — the existing values stay
-        // on screen with no placeholder flash.
-        if !isLoaded {
-            guard await fetchDetails(using: api) else { return }
-            isLoaded = true
+        if needsDetails {
+            await fetchDetails(using: api)
         }
+        // Nothing to show a thumbnail beside until the details first arrive.
+        guard hasContent else { return }
         if loadsThumbnail, case .loading = thumbnailStatus {
             await fetchThumbnail(using: api)
         }
     }
 
-    /// Reads the story's details into the model; `false` if they couldn't be.
-    private func fetchDetails(using api: any HackerNewsService) async -> Bool {
-        let story: StoryDetails
+    /// Reads the story's details into the model.
+    private func fetchDetails(using api: any HackerNewsService) async {
+        let details: StoryDetails
         do {
-            story = try await api.getStory(id: id)
+            details = try await api.getStory(id: id)
         } catch {
             // A cancelled load (a row scrolled away) isn't a failure; the next
-            // appearance simply tries again.
-            if !error.isCancellation { loadError = error }
-            return false
+            // appearance simply tries again. Nor is a failed re-read: the
+            // details from before are still there and still good.
+            if !error.isCancellation, case .unloaded = freshness { loadError = error }
+            return
         }
-        // Only when there was one: writing an observed property, even with
-        // the same value, redraws every view that reads it.
+        // Only when there was one: an error isn't `Equatable`, so writing it
+        // redraws every view that reads it even when nothing changed.
         if loadError != nil { loadError = nil }
 
-        storyType = story.url == nil ? .text : .link
-        url = story.url
-        // No body comes through as an empty string.
-        text = story.text.isEmpty ? nil : story.text
-        title = story.title
-        by = story.by
-        timestamp = story.timestamp
-        score = story.score
-        pollOptionIDs = story.pollOptionIDs
-        commentCount = story.commentCount
-        return true
+        if hasContent {
+            // A re-read changes numbers already on screen; animated, they read
+            // as an update rather than a glitch. A first read fills a
+            // placeholder, which shouldn't roll up from zero.
+            withAnimation { apply(details) }
+        } else {
+            apply(details)
+        }
+        freshness = .fetched(at: details.fetchedAt)
     }
 
-    /// Re-reads the story for pull-to-refresh, picking up a new score and
-    /// comment count. Call after `HackerNewsAPI.invalidateThread(for:)`, or the
-    /// cache just serves it back. The current values stay on screen until the
-    /// new ones arrive, and stay put if the fetch fails.
+    /// Copies `details` into the observed properties. Only the ones that
+    /// changed redraw anything: `@Observable` skips writes of an equal value.
+    private func apply(_ details: StoryDetails) {
+        storyType = details.url == nil ? .text : .link
+        url = details.url
+        // No body comes through as an empty string.
+        text = details.text.isEmpty ? nil : details.text
+        title = details.title
+        by = details.by
+        timestamp = details.timestamp
+        score = details.score
+        pollOptionIDs = details.pollOptionIDs
+        commentCount = details.commentCount
+    }
+
+    /// Marks the details as out of date, so the next `fetchData()` reads them
+    /// again however recently they were fetched. Pair it with invalidating
+    /// the story in the cache, or the re-read is served the same details.
+    func markStale() {
+        if hasContent { freshness = .stale }
+    }
+
+    /// Re-reads the story now, picking up a new score and comment count. Call
+    /// after `HackerNewsAPI.invalidateThread(for:)`, or the cache just serves
+    /// it back. The current values stay on screen until the new ones arrive,
+    /// and stay put if the fetch fails.
     func reloadData(using api: any HackerNewsService) async {
-        let wasLoaded = isLoaded
-        isLoaded = false
+        markStale()
         await fetchData(using: api)
-        // A failed fetch returns before marking the story loaded, but the
-        // values from before are still there and still good, so the story
-        // isn't reported as failed either.
-        if wasLoaded {
-            isLoaded = true
-            loadError = nil
-        }
     }
 
     /// Resolves the cell's thumbnail from the shared cache. Text posts and

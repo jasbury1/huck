@@ -55,7 +55,9 @@ struct ModerationTests {
 
     private func thread(_ comments: [(author: String, level: Int)]) -> CommentFetcher {
         let fetcher = CommentFetcher(id: 1)
-        fetcher.comments = comments.map { Comment(posted: "text", author: $0.author, nestingLevel: $0.level) }
+        fetcher.comments = comments.enumerated().map { index, comment in
+            Comment.loaded(id: index + 1, by: comment.author, level: comment.level)
+        }
         return fetcher
     }
 
@@ -78,7 +80,9 @@ struct ModerationTests {
 
     @Test func keepsAStoryWhoseAuthorIsntKnownYet() {
         // Its details haven't loaded, so there's no author to judge it by.
-        let story = StoryModel(id: 1)
+        // An id no other test loads: stories are shared, so one loaded by a
+        // test running alongside would arrive with an author.
+        let story = StoryModel.model(for: 9_000_001)
         let context = FeedFilterContext(blockedUsernames: ["troll"])
         #expect(FeedFilter.blockedUsers.includes(story, in: context))
     }
@@ -99,13 +103,6 @@ struct ModerationTests {
         // Unblocking brings it back.
         feed.updateBlockedUsernames([])
         #expect(feed.visibleStories.map(\.id) == [1, 2, 3])
-    }
-
-    @Test func storiesAreEqualByIDAlone() {
-        // Equality mustn't read observed properties such as the title, or a
-        // list comparing its rows would redraw as each story's title arrived.
-        #expect(StoryModel(id: 1) == StoryModel(id: 1))
-        #expect(StoryModel(id: 1) != StoryModel(id: 2))
     }
 
     @Test func blockingAppliesWithoutBeingSwitchedOn() {

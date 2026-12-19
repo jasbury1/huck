@@ -84,8 +84,9 @@ private struct CommentTextSheet: View {
             ScrollView {
                 FormattedTextView(text: comment.text)
                     .textSelection(.enabled)
-                    // Links take the tint, which is primary outside content.
-                    .themeTint()
+                    // Links take the theme's link color: the accent, unless it
+                    // wouldn't stand out from the text.
+                    .themeLinkTint()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }

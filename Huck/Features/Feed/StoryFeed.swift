@@ -9,7 +9,7 @@ import SwiftUI
 
 /// A feed of stories built on a pluggable source of story ids. Every story
 /// surface — the main feed, a user's posts, their favorites, recently viewed —
-/// is the same pipeline: fetch a page of ids, turn them into retained
+/// is the same pipeline: fetch a page of ids, turn them into shared
 /// `StoryModel`s, and warm the details of the rows just ahead so scrolling
 /// stays smooth. Only *where the ids come from* differs, so that is the sole
 /// injected dependency (`PageLoader`); the factories below supply it.
@@ -108,11 +108,6 @@ final class StoryFeed {
         isSearching && !isLoadingTitles && visibleStories.isEmpty
     }
 
-    /// Retained models keyed by id. Because a story reused across cell recycling
-    /// — or one that survives a `reload()` — is read from here, it renders from
-    /// its already-populated instance instead of flashing a placeholder.
-    private var modelsByID: [Int: StoryModel] = [:]
-
     /// Fetches one page of story ids, from `api` if the source is remote, and
     /// reports whether any remain after it.
     typealias PageLoader = (_ api: any HackerNewsService, _ page: Int) async throws -> (ids: [Int], hasMore: Bool)
@@ -146,19 +141,26 @@ final class StoryFeed {
         await loadMissingTitles(using: api)
     }
 
-    /// Rebuilds the feed from its first page, reusing existing model instances by
-    /// id so stories still on screen don't flash placeholders. For sources that
-    /// are re-read rather than re-fetched — collections, hidden stories — and
-    /// for retrying a feed whose first page failed.
+    /// Rebuilds the feed from its first page. Stories still in it keep their
+    /// shared models, so they don't flash placeholders. For sources that are
+    /// re-read rather than re-fetched — collections, hidden stories — and for
+    /// retrying a feed whose first page failed.
     func reload(using api: any HackerNewsService) async {
-        try? await refresh(using: api)
+        try? await rebuild(refetchingStories: false, using: api)
     }
 
     /// Pull-to-refresh: rebuilds the feed from its first page. If that fails,
     /// what's on screen stays — a dropped connection shouldn't wipe it — and
     /// the error is thrown for the caller to report. With nothing on screen,
     /// the failure is also kept in `loadError`, as the page's own.
+    ///
+    /// A pull asks for current numbers, so unlike `reload(using:)` the stories
+    /// already loaded are fetched again, however recently they were read.
     func refresh(using api: any HackerNewsService) async throws {
+        try await rebuild(refetchingStories: true, using: api)
+    }
+
+    private func rebuild(refetchingStories: Bool, using api: any HackerNewsService) async throws {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
@@ -166,6 +168,7 @@ final class StoryFeed {
         do {
             let result = try await loadPage(api, 0)
             loadError = nil
+            if refetchingStories { await expireLoadedStories(using: api) }
             let newStories = models(for: result.ids)
             await prepareFirstScreen(of: newStories, using: api)
             stories = newStories
@@ -286,15 +289,19 @@ final class StoryFeed {
         }
     }
 
-    /// Maps ids to retained models, creating one per id that doesn't have an
-    /// instance yet and reusing the rest.
+    /// The shared models for `ids`. Held in `stories`, they stay alive for as
+    /// long as the feed shows them.
     private func models(for ids: [Int]) -> [StoryModel] {
-        ids.map { id in
-            if let existing = modelsByID[id] { return existing }
-            let model = StoryModel(id: id)
-            modelsByID[id] = model
-            return model
-        }
+        ids.map(StoryModel.model(for:))
+    }
+
+    /// Has every story already loaded read again on its next appearance, past
+    /// the cache. Only those: stories not yet shown read current details when
+    /// they first appear anyway.
+    private func expireLoadedStories(using api: any HackerNewsService) async {
+        let loaded = stories.filter(\.hasContent)
+        await api.invalidateStories(ids: loaded.map(\.id))
+        for story in loaded { story.markStale() }
     }
 }
 

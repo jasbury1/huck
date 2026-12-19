@@ -10,7 +10,7 @@ import Foundation
 /// Caches fully-loaded comment threads by story id, behind the API facade.
 ///
 /// Its job is to keep re-opening a post (e.g. tapping back into it) from re-fetching a
-/// thread we just built, which would abuse the APIs for no benefit. Unlike `StoryCache`,
+/// thread we just built, which would abuse the APIs for no benefit. Like `StoryCache`,
 /// entries carry a short **time-to-live**: comment threads change as replies arrive, and
 /// the whole point of the Algolia/Firebase machinery is freshness, so a stale thread is
 /// only worth serving for a few minutes before we re-fetch.

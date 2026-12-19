@@ -43,12 +43,24 @@ class CommentFetcher {
     /// `fetchNewUsers()` has run, so names simply start out plain.
     private(set) var newUsers: Set<String> = []
 
-    /// What's needed to recover the Hacker News id of a comment posted from this
-    /// thread, keyed by that comment's `id`, for as long as it's still unknown.
+    /// The comments the reader has posted to this thread, from
+    /// `PostedCommentStore`, oldest first. Set by the view.
     ///
-    /// Held here rather than on `Comment` so the model stays a model: this is
-    /// bookkeeping for one narrow case, not a property of a comment.
-    private var unresolvedPosts: [Int: (author: String, parentID: Int)] = [:]
+    /// Each is kept in `comments` until a load brings the server's copy — so a
+    /// comment just posted stays put however often the thread is reloaded
+    /// while the mirrors catch up. See `merged(_:)`.
+    var postedComments: [PostedComment] = [] {
+        didSet {
+            guard postedComments != oldValue else { return }
+            withAnimation(.easeIn(duration: 0.2)) {
+                comments = merged(comments)
+            }
+        }
+    }
+
+    /// The rows standing in for `postedComments` in the thread, by posted id.
+    /// Kept across merges so each keeps its identity, and its place on screen.
+    private var postedRows: [Int: Comment] = [:]
 
     init(id: Int) {
         self.id = id
@@ -67,7 +79,7 @@ class CommentFetcher {
         do {
             for try await snapshot in api.streamComments(for: id) {
                 withAnimation(.easeIn(duration: 0.2)) {
-                    comments = snapshot
+                    comments = merged(snapshot)
                 }
             }
         } catch {
@@ -110,12 +122,8 @@ class CommentFetcher {
         // An empty thread over a full one is the mirrors lagging behind
         // comments posted from here, not every comment vanishing at once.
         guard !latest.isEmpty, !Task.isCancelled else { return }
-        // Comments posted from here, still awaiting an id lookup, are replaced
-        // by the server's copies, which carry their real ids.
-        let ids = Set(latest.map(\.id))
-        unresolvedPosts = unresolvedPosts.filter { ids.contains($0.key) }
         withAnimation(.easeInOut) {
-            comments = latest
+            comments = merged(latest)
         }
     }
 
@@ -130,98 +138,97 @@ class CommentFetcher {
         newUsers.contains(author)
     }
 
-    /// Places a comment the reader has just posted into the thread, where the
-    /// server will eventually put it.
-    ///
-    /// This is deliberately done instead of re-fetching. A refetch reads the
-    /// thread back as *growing* snapshots — the realtime walk starts from a
-    /// handful of comments and builds up — and assigning those over a list
-    /// that's already full empties the screen and refills it in front of the
-    /// reader. Posting already invalidated the caches, so the server's copy,
-    /// carrying a real id, arrives on the next load of the story.
-    /// The comment arrives with no Hacker News id, and no lookup is made to find
-    /// one — that waits until something actually needs it. See
-    /// `resolveItemID(for:)`.
-    ///
-    /// Returns the comment as placed, so the caller can bring it into view.
-    @discardableResult
-    func insertPostedComment(text: String, author: String, replyingTo parent: Comment?) -> Comment {
-        let comment = Comment(
-            posted: text,
-            author: author,
-            nestingLevel: (parent?.nestingLevel ?? -1) + 1
-        )
-        // Note what a later lookup would need. The parent's own id is read now,
-        // while it's certainly known: a pending comment can only have been
-        // replied to through `resolveItemID`, which resolves it first, so a
-        // chain of self-replies never leaves a gap here.
-        unresolvedPosts[comment.id] = (author: author, parentID: parent?.itemID ?? id)
-        withAnimation(.easeIn(duration: 0.2)) {
-            guard let parent,
-                  let parentIndex = comments.firstIndex(where: { $0.id == parent.id }) else {
-                // A new top-level comment goes at the foot of the thread.
-                comments.append(comment)
-                return
-            }
-            // Replying to a comment that's collapsed would file the reply out of
-            // sight, so open it back up.
-            collapsedIds.remove(parent.id)
-            // A reply joins the end of the parent's existing replies. In this
-            // flat pre-order list that's just past the run of deeper-nested
-            // comments following the parent — the same shape `visibleComments`
-            // relies on below.
-            var insertionIndex = parentIndex + 1
-            while insertionIndex < comments.count,
-                  comments[insertionIndex].nestingLevel > parent.nestingLevel {
-                insertionIndex += 1
-            }
-            comments.insert(comment, at: insertionIndex)
-        }
-        return comment
+    /// Opens up a collapsed comment, as when the reader replies to it — a reply
+    /// filed beneath a fold would be posted out of sight.
+    func expand(_ comment: Comment) {
+        collapsedIds.remove(comment.id)
     }
 
-    /// The comment's Hacker News id, looking it up first if it isn't known yet.
-    /// `nil` only if the lookup couldn't confirm one.
+    /// `thread` with each of `postedComments` it doesn't have yet placed where
+    /// the server will put it: a top-level comment at the foot of the thread,
+    /// a reply at the end of its parent's replies.
     ///
-    /// Resolution is deliberately lazy. Hacker News' comment form never reports
-    /// the id it assigns, and recovering one costs a couple of reads against a
-    /// mirror that trails the site — but the id is needed for exactly one thing:
-    /// replying to a comment the reader posted in this same sitting. That's rare,
-    /// so paying for it after every post was almost always waste. Waiting until
-    /// it's asked for also makes it far more likely to succeed: by the time
-    /// someone has read their comment and decided to answer it, the lag that made
-    /// an immediate lookup fail has long since passed.
+    /// A posted comment is left out once the thread has the server's copy —
+    /// matched by Hacker News id, or, while that's still being looked up, as
+    /// a comment by the same author under the same parent, written no earlier
+    /// than it. It's also left out while its parent isn't in the thread, as
+    /// when a streamed thread hasn't reached it yet; a later snapshot places it.
     ///
-    /// Assigning `itemID` (rather than `id`) keeps the row's identity stable, so
-    /// SwiftUI updates the comment in place instead of tearing it down.
-    func resolveItemID(for comment: Comment, using api: any HackerNewsService) async -> Int? {
-        if let itemID = comment.itemID { return itemID }
-        guard let post = unresolvedPosts[comment.id] else { return nil }
+    /// Merging a fresh load rather than adding posted comments once is what
+    /// keeps them through reloads: a thread re-read soon after posting comes
+    /// from a mirror that doesn't have the comment yet.
+    private func merged(_ thread: [Comment]) -> [Comment] {
+        // Stand-ins are placed afresh each time, so start from the server's
+        // comments alone.
+        var merged = thread.filter { postedRows[$0.id] == nil }
+        let served = merged
+        let live = Set(postedComments.map(\.id))
+        postedRows = postedRows.filter { live.contains($0.key) }
 
-        let resolved = await api.findPostedCommentId(
-            username: post.author,
-            parentID: post.parentID
-        )
-        guard let resolved else { return nil }
-        comment.itemID = resolved
-        unresolvedPosts[comment.id] = nil
-        return resolved
+        for posted in postedComments {
+            if isServed(posted, in: served) {
+                postedRows[posted.id] = nil
+                continue
+            }
+            let parentIndex = merged.firstIndex { $0.itemID == posted.parentID }
+            // A reply whose parent hasn't loaded has nowhere to go yet.
+            guard posted.parentID == id || parentIndex != nil else { continue }
+            let nestingLevel = parentIndex.map { merged[$0].nestingLevel + 1 } ?? 0
+            let row = postedRows[posted.id] ?? Comment(posted: posted, nestingLevel: nestingLevel)
+            row.itemID = posted.itemID
+            row.nestingLevel = nestingLevel
+            postedRows[posted.id] = row
+            merged.insert(row, at: parentIndex.map { endOfReplies(to: $0, in: merged) } ?? merged.endIndex)
+        }
+        return merged
+    }
+
+    /// Whether `thread`, as loaded from the server, already has `posted`.
+    private func isServed(_ posted: PostedComment, in thread: [Comment]) -> Bool {
+        if let itemID = posted.itemID {
+            return thread.contains { $0.itemID == itemID }
+        }
+        // A minute's grace for any difference between our clock and HN's.
+        let earliest = posted.timestamp.addingTimeInterval(-60)
+        return thread.indices.contains { index in
+            thread[index].author == posted.author
+                && thread[index].timestamp >= earliest
+                && parentID(ofCommentAt: index, in: thread) == posted.parentID
+        }
+    }
+
+    /// The item a comment answers: the nearest comment above it one level
+    /// shallower, or the story for a top-level comment. In this flat
+    /// pre-order list that's all a parent is.
+    private func parentID(ofCommentAt index: Int, in thread: [Comment]) -> Int? {
+        let level = thread[index].nestingLevel
+        guard level > 0 else { return id }
+        return thread[..<index].last { $0.nestingLevel == level - 1 }?.itemID
+    }
+
+    /// Where a new reply to the comment at `parentIndex` goes: the end of its
+    /// existing replies, which in this flat pre-order list is just past the run
+    /// of deeper-nested comments following it — the same shape
+    /// `visibleComments` relies on below.
+    private func endOfReplies(to parentIndex: Int, in thread: [Comment]) -> Int {
+        var index = parentIndex + 1
+        while index < thread.count, thread[index].nestingLevel > thread[parentIndex].nestingLevel {
+            index += 1
+        }
+        return index
     }
 
     /// Takes a comment the reader has deleted out of the thread, along with any
     /// replies beneath it — the run of deeper-nested comments that follows it.
-    /// Like `insertPostedComment`, this edits the list in place rather than
-    /// re-reading the thread, which would empty and refill the screen.
+    /// This edits the list in place rather than re-reading the thread, which
+    /// would empty and refill the screen. The caller lets go of a posted
+    /// comment in `PostedCommentStore` too, or the next merge restores it.
     func removeDeletedComment(_ comment: Comment) {
         guard let index = comments.firstIndex(where: { $0.id == comment.id }) else { return }
-        var end = index + 1
-        while end < comments.count, comments[end].nestingLevel > comment.nestingLevel {
-            end += 1
-        }
+        let end = endOfReplies(to: index, in: comments)
         withAnimation(.easeInOut) {
             for removed in comments[index..<end] {
                 collapsedIds.remove(removed.id)
-                unresolvedPosts[removed.id] = nil
             }
             comments.removeSubrange(index..<end)
         }

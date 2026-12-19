@@ -30,11 +30,6 @@ struct UserView: View {
     /// account's pages on screen.
     @State private var feedsUsername: String?
 
-    /// `session.postedCommentCount` when `comments` was last loaded, or `nil`
-    /// before then. Differing on appear means a comment was posted since, and
-    /// the list is refreshed to show it.
-    @State private var commentsPostedCount: Int?
-
     /// What the signed-out "Sign In" card does. The account tab owns the login
     /// sheet — it offers the same action from its toolbar menu — so this view
     /// only reports the tap. Profiles reached from a story always have a
@@ -45,6 +40,9 @@ struct UserView: View {
     /// "Recently viewed" tab.
     @Environment(RecentlyViewedStore.self) private var recentlyViewedStore
     @Environment(UserSession.self) private var session
+    /// Comments the reader has posted from the app, listed on their own
+    /// profile ahead of the loaded ones until the APIs have them.
+    @Environment(PostedCommentStore.self) private var postedComments
     /// A snapshot feed built from the store's current order (most-recent first).
     /// Rebuilt whenever the tab is shown so newly-opened stories appear.
     @State private var recentlyViewed: StoryFeed?
@@ -112,6 +110,8 @@ struct UserView: View {
     @State private var savedScrolls: [ContentTab: SavedScroll] = [:]
     /// An offset to scroll to once a tab switch has swapped the list in.
     @State private var pendingScrollY: CGFloat?
+    /// The scroll back to the top that follows a refresh; see `refreshableToCompletion` below.
+    @State private var scrollAfterRefresh = ScrollAfterRefresh()
 
     /// Where a tab's list was left, while the tab bar was pinned.
     ///
@@ -208,7 +208,32 @@ struct UserView: View {
         .onChange(of: scrollToTopRequests) {
             withAnimation { scrollPosition.scrollTo(edge: .top) }
         }
-        .refreshable { await refresh(currentTab) }
+        .onScrollPhaseChange { _, phase in
+            scrollAfterRefresh.isTouching = phase == .interacting
+            if phase == .idle, scrollAfterRefresh.isPending {
+                scrollAfterRefresh.isPending = false
+                withAnimation { scrollPosition.scrollTo(edge: .top) }
+            }
+        }
+        .refreshableToCompletion {
+            await refresh(currentTab)
+            // On iOS 27 a large-title ScrollView is left pulled down once a
+            // refresh that took any time ends: the indicator goes, but the
+            // content stays where it was dragged to. A List isn't affected,
+            // and neither is an inline title. So the page puts itself back,
+            // to the top, where a pull to refresh always starts.
+            //
+            // Not while the reader still has hold of the page, though: a
+            // refresh that ends mid-pull would be scrolled out from under
+            // their finger, which leaves UIKit's scroll and refresh-control
+            // animations unable to finish — the app never settles. Then the
+            // scroll waits until the page comes to rest.
+            if scrollAfterRefresh.isTouching {
+                scrollAfterRefresh.isPending = true
+            } else {
+                withAnimation { scrollPosition.scrollTo(edge: .top) }
+            }
+        }
         .statusBanner($banner)
         // In a split view's leading column the bar draws no background of its
         // own, so once the tab bar pins, the header would go on scrolling
@@ -270,7 +295,6 @@ struct UserView: View {
         // Keyed on `username` so signing in or out reloads in place rather than
         // through a fresh view — which would tear down the login sheet mid-flight.
         .task(id: username) { await loadProfile() }
-        .onAppear { refreshCommentsIfPostedSince() }
         .sheet(isPresented: $showingFullBio) {
             BioSheet(username: username ?? "", about: user?.about ?? "")
         }
@@ -302,7 +326,6 @@ struct UserView: View {
             feedsUsername = username
         }
         guard let posts, let comments else { return }
-        if isCurrentUser { commentsPostedCount = session.postedCommentCount }
 
         // Eagerly warm the profile and both default tabs' first pages in
         // parallel, so switching between Posts and Comments feels instant.
@@ -337,17 +360,6 @@ struct UserView: View {
             if !error.isCancellation { banner = .refreshFailed(error) }
         }
         if let fetched = await fetchedUser { user = fetched }
-    }
-
-    /// Refreshes the comments tab if the reader has posted a comment since it
-    /// last loaded — so going to their profile right after posting shows it.
-    /// The comment comes from Firebase until Algolia indexes it (see
-    /// `HackerNewsAPI.getUserComments`).
-    private func refreshCommentsIfPostedSince() {
-        guard isCurrentUser, let comments, let loadedAt = commentsPostedCount,
-              loadedAt != session.postedCommentCount else { return }
-        commentsPostedCount = session.postedCommentCount
-        Task { try? await comments.refresh(using: api) }
     }
 
     /// Refreshes the recently-viewed feed so it reflects stories opened since the
@@ -480,8 +492,9 @@ extension UserView {
                     // rendering), so a long bio would overhang and steal the tab
                     // list's scroll gestures. Without it, the Text respects the cap.
                     FormattedTextView(text: about)
-                        // Links take the tint, which is primary outside content.
-                        .themeTint()
+                        // Links take the theme's link color: the accent, unless it
+                        // wouldn't stand out from the text.
+                        .themeLinkTint()
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         // A hidden copy at the same width reports the full height
                         // (`fixedSize` keeps it from being clipped), so we can decide
@@ -762,8 +775,12 @@ extension UserView {
     @ViewBuilder
     var commentsList: some View {
         if let comments, let username {
+            // Comments posted from the app that the loaded pages don't have
+            // yet, newest, so on top.
+            let loadedIDs = Set(comments.items.map(\.id))
             PaginatedList(
                 feed: comments,
+                leading: postedComments.userComments(by: username).filter { !loadedIDs.contains($0.id) },
                 emptyState: EmptyFeedView(
                     title: "No Comments",
                     systemImage: "bubble.left.and.bubble.right",
@@ -772,6 +789,7 @@ extension UserView {
                 failureTitle: "Couldn't Load Comments"
             ) { comment in
                 UserCommentRow(comment: comment, path: $path) {
+                    postedComments.forget(comment.id)
                     comments.removeAll { $0.id == comment.id }
                 }
             }
@@ -808,7 +826,7 @@ struct BioSheet: View {
         NavigationStack {
             ScrollView {
                 FormattedTextView(text: about)
-                    .themeTint()
+                    .themeLinkTint()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
@@ -876,4 +894,14 @@ private struct EqualWidthHStack: Layout {
     .environment(InteractionStore(session: session))
     .environment(BlockedUsersStore())
     .environment(RecentlyViewedStore(session: session))
+    .environment(PostedCommentStore())
+}
+
+/// The state behind `UserView`'s scroll to the top after a refresh: whether
+/// the reader has hold of the page, and whether a scroll is waiting for them
+/// to let go. A class, and unobserved, because it's only read in callbacks —
+/// a touch beginning or ending shouldn't re-render the page.
+private final class ScrollAfterRefresh {
+    var isTouching = false
+    var isPending = false
 }

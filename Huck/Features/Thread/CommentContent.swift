@@ -51,7 +51,7 @@ extension Color {
         } else if isNewUser {
             .newUser
         } else {
-            .primary
+            .secondary
         }
     }
 }
@@ -69,10 +69,12 @@ struct CommentContent<Accessory: View>: View {
     let author: String
 
     /// Plain by default, since that's how a name reads everywhere except inside
-    /// a thread. A thread passes its own colouring — see
+    /// a thread — and secondary rather than primary, so the name steps back
+    /// from the text it introduces and each comment's start stands out from
+    /// the one before. A thread passes its own colouring — see
     /// `Color.commentAuthor(_:reader:storyAuthor:)`, which only it can compute,
     /// being the only place that knows whose story this is.
-    var authorColor: Color = .primary
+    var authorColor: Color = .secondary
 
     /// The comment's text, or `nil` for a collapsed thread row, which shows
     /// its header alone.
@@ -104,7 +106,11 @@ struct CommentContent<Accessory: View>: View {
                 commentText(text)
             }
             if showsDivider {
+                // More room below the text than the stack's spacing alone,
+                // to balance the header's tap targets above it, whose height
+                // reads as space over the name.
                 Divider()
+                    .padding(.top, 4)
             }
         }
         // Fill the trailing edge instead of a Spacer so an enclosing HStack's
@@ -118,8 +124,9 @@ struct CommentContent<Accessory: View>: View {
     private func commentText(_ text: String) -> some View {
         FormattedTextView(text: text, lineLimit: lineLimit)
             .font(.callout)
-            // Links take the tint, which is primary outside content.
-            .themeTint()
+            // Links take the theme's link color: the accent, unless it
+            // wouldn't stand out from the text.
+            .themeLinkTint()
     }
 
     @ViewBuilder
@@ -169,8 +176,13 @@ enum CommentHeaderMetrics {
     /// icon — which is why the timestamp carries it too.
     static let iconInset: CGFloat = 8
 
-    /// An icon's own size, before its inset. `footnote` for these symbols.
-    static let iconSize: CGFloat = 14
+    /// The icons' font: the story row's, so a comment's arrow and heart are
+    /// the same size as a story's.
+    static let iconFont: Font = .body
+
+    /// An icon's own size, before its inset. About the width of these symbols
+    /// at `iconFont`.
+    static let iconSize: CGFloat = 20
 
     /// The tap target around one icon: comfortable to hit, and identical for
     /// every control so the gaps either side of the middle one match.
@@ -217,7 +229,7 @@ struct CommentUpvoteButton: View {
             upvoteComment(id: id)
         } label: {
             Image(systemName: "arrow.up")
-                .font(.footnote)
+                .font(CommentHeaderMetrics.iconFont)
                 .fontWeight(isUpvoted ? .bold : .regular)
                 .foregroundStyle(isUpvoted ? .orange : .gray)
                 // Bounces as the vote lands, as in the story row.
@@ -251,7 +263,7 @@ struct CommentFavoriteButton: View {
             favoriteComment(id: id)
         } label: {
             Image(systemName: isFavorited ? "heart.fill" : "heart")
-                .font(.footnote)
+                .font(CommentHeaderMetrics.iconFont)
                 .foregroundStyle(isFavorited ? .red : .gray)
                 .symbolEffect(.bounce, value: isFavorited)
                 .frame(
@@ -284,13 +296,14 @@ struct CommentScoreLabel: View {
     var body: some View {
         HStack(spacing: 2) {
             Image(systemName: "arrow.up")
+                .font(CommentHeaderMetrics.iconFont)
             if let score {
                 Text(score, format: .number)
+                    .font(.footnote)
                     .monospacedDigit()
                     .transition(.opacity)
             }
         }
-        .font(.footnote)
         .foregroundStyle(.gray)
         // The same inset as the other controls, so the arrow alone occupies
         // exactly the upvote button's footprint and the gaps stay even.
@@ -358,7 +371,7 @@ struct CommentOptionsMenu<Content: View>: View {
                 .tint(.primary)
         } label: {
             Image(systemName: "ellipsis")
-                .font(.footnote)
+                .font(CommentHeaderMetrics.iconFont)
                 .foregroundStyle(.gray)
                 // The same target as the upvote arrow. It used to be wider,
                 // which put half again as much space before it as the arrow had

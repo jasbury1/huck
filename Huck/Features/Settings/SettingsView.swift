@@ -294,6 +294,7 @@ private struct HackerNewsAccountSection: View {
             Text("Hacker News Account")
         } footer: {
             footer
+                .themeLinkTint()
                 // The FAQ link opens in the in-app browser, as the row does,
                 // rather than leaving for Safari.
                 .environment(\.openURL, OpenURLAction { url in

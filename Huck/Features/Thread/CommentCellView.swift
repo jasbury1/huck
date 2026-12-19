@@ -122,8 +122,8 @@ struct CommentCellView: View {
                     optionsMenu
                 }
             }
-            // Padding lives inside the text column so the rails stay full-height.
-            .padding(.top, 8)
+            // No top padding: the header's tap targets are taller than the
+            // name, and the space they leave above it is padding enough.
         }
         // A collapsed row is a summary and offers no options; an empty menu
         // leaves the touch and hold to the row's tap, which expands it.
@@ -197,9 +197,17 @@ private struct CommentCellGallery: View {
     /// Builds a comment at a given depth. A `published` comment gets an
     /// `itemID`, which is what gives its menu the Copy Link row.
     private func comment(_ text: String, by author: String, level: Int, published: Bool = true) -> Comment {
-        let comment = Comment(posted: text, author: author, nestingLevel: level)
-        if published { comment.itemID = Int.random(in: 1...99_999_999) }
-        return comment
+        let posted = PostedComment(
+            id: Int.random(in: Int.min..<0),
+            itemID: published ? Int.random(in: 1...99_999_999) : nil,
+            author: author,
+            text: text,
+            storyID: 0,
+            parentID: 0,
+            storyTitle: nil,
+            timestamp: .now
+        )
+        return Comment(posted: posted, nestingLevel: level)
     }
 
     var body: some View {

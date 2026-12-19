@@ -9,9 +9,10 @@ import SwiftUI
 
 struct StoryCellView: View {
     @Environment(\.hackerNews) private var api
-    /// The story's model, owned and retained by its feed (`StoryFeed`). Reading its
-    /// `@Observable` properties in the body keeps the row in sync, and because
-    /// the same instance survives recycling the row never resets to a placeholder.
+    /// The story's shared model, retained by its feed (`StoryFeed`). Reading its
+    /// `@Observable` properties in the body keeps the row in sync — with the
+    /// story's thread too, which shares it — and because the same instance
+    /// survives recycling the row never resets to a placeholder.
     let storyData: StoryModel
 
     @Binding var path: NavigationPath
@@ -25,6 +26,19 @@ struct StoryCellView: View {
     @Environment(\.thumbnailPosition) private var thumbnailPosition
     @Environment(\.thumbnailSize) private var thumbnailSize
     private var showsThumbnail: Bool { thumbnailSize.side != nil }
+
+    /// Read so a row on screen when the app returns to the foreground checks
+    /// its details, which may have gone stale while it was away.
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// What the row's load depends on. It runs as the row appears, and again
+    /// when either changes: thumbnails turned back on load the ones skipped
+    /// while they were hidden, and a return to the foreground re-reads
+    /// details that have gone stale — each only if there's anything to do.
+    private struct LoadTrigger: Hashable {
+        let showsThumbnail: Bool
+        let isActive: Bool
+    }
 
     /// Shared interaction state (drives the upvote arrow's color) and the upvote
     /// action (handles the login gate and the vote toggle).
@@ -78,10 +92,10 @@ struct StoryCellView: View {
                 storyRow
             }
         }
-        // Keyed on whether thumbnails show, so turning them back on loads the
-        // ones skipped while they were hidden.
         .listRowInsets(Self.rowInsets)
-        .task(id: showsThumbnail) {
+        .task(id: LoadTrigger(showsThumbnail: showsThumbnail, isActive: scenePhase == .active)) {
+            // Nothing to read for while the app is going to the background.
+            guard scenePhase == .active else { return }
             await storyData.fetchData(using: api, loadsThumbnail: showsThumbnail)
         }
     }
@@ -132,6 +146,9 @@ struct StoryCellView: View {
                                     .font(.footnote)
                                     .foregroundStyle(isUpvoted ? .orange : .gray)
                                     .fixedSize()
+                                    // Rolls to the new number when a re-read
+                                    // brings one, as does the comment count.
+                                    .contentTransition(.numericText(value: Double(displayedScore)))
                             }
                         }
                         .buttonStyle(.plain)
@@ -151,6 +168,7 @@ struct StoryCellView: View {
                                     .font(.footnote)
                                     .foregroundStyle(.gray)
                                     .fixedSize()
+                                    .contentTransition(.numericText(value: Double(storyData.commentCount)))
                             }
                         }
                         .buttonStyle(.plain)

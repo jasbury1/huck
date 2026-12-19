@@ -16,6 +16,9 @@ struct PaginatedList<Element: Identifiable, Row: View>: View where Element.ID: S
     /// The feed to render. Owned (as `@State`) by the parent; read here so
     /// SwiftUI observes its `items`/`hasMore` and refreshes as pages arrive.
     let feed: PaginatedFeed<Element>
+    /// Shown above the feed's items: ones that exist but that the feed's
+    /// source doesn't have yet, such as a comment just posted.
+    let leading: [Element]
     /// Shown once the feed has finished loading with no items.
     let emptyState: EmptyFeedView
     let row: (Element) -> Row
@@ -25,26 +28,28 @@ struct PaginatedList<Element: Identifiable, Row: View>: View where Element.ID: S
 
     init(
         feed: PaginatedFeed<Element>,
+        leading: [Element] = [],
         emptyState: EmptyFeedView,
         failureTitle: LocalizedStringKey = "Couldn't Load Results",
         @ViewBuilder row: @escaping (Element) -> Row
     ) {
         self.feed = feed
+        self.leading = leading
         self.emptyState = emptyState
         self.failureTitle = failureTitle
         self.row = row
     }
 
     var body: some View {
-        if feed.isEmpty {
+        if feed.isEmpty, leading.isEmpty {
             emptyState
-        } else if feed.items.isEmpty, let error = feed.loadError {
+        } else if feed.items.isEmpty, leading.isEmpty, let error = feed.loadError {
             LoadFailureView(title: failureTitle, error: error) {
                 await feed.loadMore(using: api)
             }
         } else {
             LazyVStack(spacing: 0) {
-                ForEach(feed.items) { element in
+                ForEach(leading + feed.items) { element in
                     // One view per item, divider included, so each item is a
                     // single scroll target.
                     VStack(spacing: 0) {

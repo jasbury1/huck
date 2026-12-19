@@ -140,7 +140,7 @@ struct StoryFeedView: View {
         // Pull-to-refresh re-fetches the current feed kind's story ids, and takes the
         // opportunity to reconcile upvote/favorite state so the arrows and hearts
         // on the refreshed rows reflect anything done outside the app.
-        .refreshable {
+        .refreshableToCompletion {
             async let reload: Void = refreshFeed()
             async let interactions: Void = interactionSync.refresh()
             _ = await (reload, interactions)
