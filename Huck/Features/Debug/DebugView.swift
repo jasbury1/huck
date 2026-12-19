@@ -88,11 +88,13 @@ struct DebugView: View {
             VStack(alignment: .leading) {
                 Text(report.summary)
                     .lineLimit(3)
-                Text([report.receivedAt.formatted(date: .abbreviated, time: .shortened), report.appVersion]
-                    .compactMap(\.self)
-                    .joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    [report.receivedAt.formatted(date: .abbreviated, time: .shortened), report.appVersion]
+                        .compactMap(\.self)
+                        .joined(separator: " · ")
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         } icon: {
             Image(systemName: report.kind.systemImage)
