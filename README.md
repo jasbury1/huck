@@ -26,7 +26,7 @@ It's named after my family's dog.
 <p align="center">
   <img src="docs/images/screenshots/gestures.png" alt="Swipe a story to upvote or favorite it" width="200">
   <img src="docs/images/screenshots/collections.png" alt="Feeds and your own collections" width="200">
-  <img src="docs/images/screenshots/light-dark.png" alt="Top Stories in light and dark mode" width="200">
+  <img src="docs/images/screenshots/light-dark.png" alt="Top Stories in different themes" width="200">
   <img src="docs/images/screenshots/compose.png" alt="Submitting a new post" width="200">
 </p>
 
