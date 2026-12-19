@@ -30,7 +30,12 @@ Local.xcconfig
 backups
 cache
 
-# App Store assets: design files and raw captures stay local; only the
-# listing copy in metadata/ is tracked.
+# App Store assets: raw captures and drafts stay local; the listing copy in
+# metadata/, the Figma screenshot design, and the finished screenshots
+# exported from it are tracked.
 distribution/*
 !distribution/metadata/
+!distribution/*.fig
+!distribution/screenshots/
+distribution/screenshots/*
+!distribution/screenshots/Finished/
