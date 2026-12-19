@@ -94,7 +94,7 @@ struct StoryTextView: View {
     /// the thread carrying it has loaded.
     init(storyId: Int, path: Binding<NavigationPath>, scrollTo commentID: Int? = nil) {
         self.storyId = storyId
-        storyData = StoryModel(id: storyId)
+        storyData = StoryModel.model(for: storyId)
         commentFetcher = CommentFetcher(id: storyId)
         _path = path
         _pendingScrollTarget = State(initialValue: commentID)

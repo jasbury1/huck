@@ -174,7 +174,8 @@ final class HackerNewsAPI: HackerNewsService {
     /// Returns a single story, served from the cache when available. Throws
     /// `APIError.notFound` for a story that's been deleted.
     func getStory(id: Int) async throws -> StoryDetails {
-        try await StoryDetails(firebase: storyCache.story(id: id))
+        let entry = try await storyCache.entry(id: id)
+        return StoryDetails(firebase: entry.story, fetchedAt: entry.fetchedAt)
     }
 
     /// Warms the cache for the given story ids ahead of display.
@@ -385,7 +386,7 @@ final class HackerNewsAPI: HackerNewsService {
 private extension StoryDetails {
     /// Maps Firebase's story item, at the facade, so no service type reaches
     /// the app.
-    init(firebase story: FirebaseStoryData) {
+    init(firebase story: FirebaseStoryData, fetchedAt: Date) {
         self.init(
             title: story.title,
             by: story.by,
@@ -398,7 +399,8 @@ private extension StoryDetails {
             pollOptionIDs: story.parts ?? [],
             // `descendants` is the whole-thread total; `kids` only the
             // top-level replies, the fallback when it's absent.
-            commentCount: story.descendants ?? story.kids?.count ?? 0
+            commentCount: story.descendants ?? story.kids?.count ?? 0,
+            fetchedAt: fetchedAt
         )
     }
 }

@@ -110,6 +110,8 @@ struct UserView: View {
     @State private var savedScrolls: [ContentTab: SavedScroll] = [:]
     /// An offset to scroll to once a tab switch has swapped the list in.
     @State private var pendingScrollY: CGFloat?
+    /// The scroll back to the top that follows a refresh; see `refreshableToCompletion` below.
+    @State private var scrollAfterRefresh = ScrollAfterRefresh()
 
     /// Where a tab's list was left, while the tab bar was pinned.
     ///
@@ -206,6 +208,13 @@ struct UserView: View {
         .onChange(of: scrollToTopRequests) {
             withAnimation { scrollPosition.scrollTo(edge: .top) }
         }
+        .onScrollPhaseChange { _, phase in
+            scrollAfterRefresh.isTouching = phase == .interacting
+            if phase == .idle, scrollAfterRefresh.isPending {
+                scrollAfterRefresh.isPending = false
+                withAnimation { scrollPosition.scrollTo(edge: .top) }
+            }
+        }
         .refreshableToCompletion {
             await refresh(currentTab)
             // On iOS 27 a large-title ScrollView is left pulled down once a
@@ -213,7 +222,17 @@ struct UserView: View {
             // content stays where it was dragged to. A List isn't affected,
             // and neither is an inline title. So the page puts itself back,
             // to the top, where a pull to refresh always starts.
-            withAnimation { scrollPosition.scrollTo(edge: .top) }
+            //
+            // Not while the reader still has hold of the page, though: a
+            // refresh that ends mid-pull would be scrolled out from under
+            // their finger, which leaves UIKit's scroll and refresh-control
+            // animations unable to finish — the app never settles. Then the
+            // scroll waits until the page comes to rest.
+            if scrollAfterRefresh.isTouching {
+                scrollAfterRefresh.isPending = true
+            } else {
+                withAnimation { scrollPosition.scrollTo(edge: .top) }
+            }
         }
         .statusBanner($banner)
         // In a split view's leading column the bar draws no background of its
@@ -876,4 +895,13 @@ private struct EqualWidthHStack: Layout {
     .environment(BlockedUsersStore())
     .environment(RecentlyViewedStore(session: session))
     .environment(PostedCommentStore())
+}
+
+/// The state behind `UserView`'s scroll to the top after a refresh: whether
+/// the reader has hold of the page, and whether a scroll is waiting for them
+/// to let go. A class, and unobserved, because it's only read in callbacks —
+/// a touch beginning or ending shouldn't re-render the page.
+private final class ScrollAfterRefresh {
+    var isTouching = false
+    var isPending = false
 }

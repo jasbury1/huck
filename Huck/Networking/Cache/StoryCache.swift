@@ -26,17 +26,14 @@ actor StoryCache {
     /// `HackerNewsAPI.warmLaunchFeeds()`) — with room to browse beyond them.
     static let capacity = 1000
 
-    /// How long a cached story is served before it's re-fetched. Long enough
-    /// that scrolling a feed and opening its threads cost no repeat requests,
-    /// short enough that its numbers are never far behind — the same span as
-    /// `CommentCache`, so a thread and its header age together.
-    static let timeToLive: TimeInterval = 5 * 60
-
-    private struct Entry: Sendable {
+    /// A story as cached, with when it was fetched. Served for as long as a
+    /// story's details are trusted on screen (`StoryDetails.shelfLife`), so a
+    /// view that finds its details stale is never handed the same ones back.
+    struct Entry: Sendable {
         let story: FirebaseStoryData
         let fetchedAt: Date
 
-        var isFresh: Bool { Date.now.timeIntervalSince(fetchedAt) < StoryCache.timeToLive }
+        var isFresh: Bool { StoryDetails.areCurrent(fetchedAt: fetchedAt) }
     }
 
     private let cache = LRUCache<Int, Entry>(capacity: capacity)
@@ -56,22 +53,27 @@ actor StoryCache {
     /// A failed re-fetch falls back to the copy already held, however old —
     /// slightly stale numbers beat an error row — so this throws only when
     /// there's none, or when the story has been deleted (`APIError.notFound`).
-    func story(id: Int) async throws -> FirebaseStoryData {
+    func entry(id: Int) async throws -> Entry {
         let held = await cache.cachedValue(for: id)
-        if let held, held.isFresh { return held.story }
+        if let held, held.isFresh { return held }
         // Drop the stale copy so the fetch below actually runs; it's kept
         // here to fall back on.
         if held != nil { await cache.remove(id) }
         do {
             return try await cache.value(for: id) { [firebase] in
                 try await Entry(story: firebase.getStoryAsync(id: id), fetchedAt: .now)
-            }.story
+            }
         } catch {
             guard let held, !error.isCancellation, (error as? APIError) != .notFound else { throw error }
             // Back in the cache, still stamped stale, so the next read retries.
             await cache.insert(held, for: id)
-            return held.story
+            return held
         }
+    }
+
+    /// The story alone, for callers that don't need to know how old it is.
+    func story(id: Int) async throws -> FirebaseStoryData {
+        try await entry(id: id).story
     }
 
     /// Drops the cached stories for `ids`, so their next reads re-fetch them.
